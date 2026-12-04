@@ -348,7 +348,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   // sign boards are drawn on canvases: make sure the font is there first (max 1.5 s);
   // the realistic people load meanwhile (max 8 s, otherwise the built-in characters are used)
   const fonts = Promise.race([Promise.all([document.fonts.load('800 40px "Nunito Variable"'), document.fonts.load('800 40px "Unbounded Variable"')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-  try { await Promise.all([fonts, preloadCharacters(8000)]); } catch {}
+  try { await Promise.all([fonts, preloadCharacters(6000)]); } catch {}
   try { new App(); }
   catch (err) {
     console.error(err);

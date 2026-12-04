@@ -28,6 +28,9 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const clamp01 = (v) => clamp(v, 0, 1);
 const lerp = (a, b, t) => a + (b - a) * t;
+const LR = ['L', 'R'];
+const BK = {};
+for (const sd of LR) { BK[sd] = {}; for (const n of ["Calf", "Clavicle", "Foot", "Forearm", "Hand", "Thigh", "Toe0", "UpperArm"]) BK[sd][n] = `${sd}_${n}`; }
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -505,8 +508,8 @@ const DRESS = {
     const collar = radiusRing(T, ny - 6, 2.5, 24, L.Neck.z, 12);
     let cr = 0; for (const v of collar) cr = Math.max(cr, v);
     attachRigid(T, 'Spine2', new THREE.Mesh(shaggy(tubeGeo(ellipsePts(0, ny - 4.5, L.Neck.z - 0.5, cr + 0.6, cr + 0.2, 24, 4, -1), 2.5, true, 80, 14), 1.1), furMat()));
-    for (const s of ['L', 'R']) {
-      const f = L[`${s}_Forearm`], h = L[`${s}_Hand`];
+    for (const s of LR) {
+      const f = L[BK[s].Forearm], h = L[BK[s].Hand];
       const c = f.clone().lerp(h, 0.84), ax = h.clone().sub(f).normalize();
       const S = T.surf, rs = [];
       for (let i = 0; i < S.n; i++) {
@@ -522,7 +525,7 @@ const DRESS = {
       const cuff = new THREE.Mesh(shaggy(new THREE.TorusGeometry(rr + 0.7, 1.8, 12, 36), 0.8), furMat());
       cuff.position.copy(c);
       cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), ax);
-      attachRigid(T, `${s}_Forearm`, cuff);
+      attachRigid(T, BK[s].Forearm, cuff);
     }
     // sash (белбеу): a cloth band round the waist with a ram-horn ornament
     const wy = T.coatTop.y - 0.6, waist = T.coatTop.ring;
@@ -874,8 +877,8 @@ function skiGear(T, skiColor, poleColor) {
   const skiMat = new THREE.MeshStandardMaterial({ color: skiColor, roughness: 0.28, metalness: 0.05 });
   const skis = new THREE.Group();
   skis.name = 'hum_skis';
-  for (const s of ['L', 'R']) {
-    const foot = L[`${s}_Foot`], toe = L[`${s}_Toe0`];
+  for (const s of LR) {
+    const foot = L[BK[s].Foot], toe = L[BK[s].Toe0];
     // shell fitted round the avatar's own shoe
     const sb = new THREE.Box3(), S = T.surf, v3 = new THREE.Vector3();
     for (let i = 0; i < S.n; i++) {
@@ -887,16 +890,16 @@ function skiGear(T, skiColor, poleColor) {
     const sc = sb.getCenter(new THREE.Vector3()), ss = sb.getSize(new THREE.Vector3());
     const shell = new THREE.Mesh(new RoundedBoxGeometry(ss.x + 3, 12, ss.z + 4, 3, 3.4), bootMat);
     shell.position.set(sc.x, 5.7, sc.z);
-    attachRigid(T, `${s}_Foot`, shell);
-    const calf = L[`${s}_Calf`];
+    attachRigid(T, BK[s].Foot, shell);
+    const calf = L[BK[s].Calf];
     const cuffC = foot.clone().lerp(calf, 0.2);
     const cuff = new THREE.Mesh(new RoundedBoxGeometry(12.8, 22, 14, 3, 4), bootMat);
     cuff.position.set(cuffC.x, cuffC.y, cuffC.z + 1);
-    attachRigid(T, `${s}_Calf`, cuff);
+    attachRigid(T, BK[s].Calf, cuff);
     for (const dy of [-3, 4]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(13.4, 1.2, 1.4), buckle);
       b.position.set(cuffC.x, cuffC.y + dy, cuffC.z + 7.6);
-      attachRigid(T, `${s}_Calf`, b);
+      attachRigid(T, BK[s].Calf, b);
     }
     // ski: thin plank, narrow waist, curved tip, sitting under the boot
     const g = new THREE.BoxGeometry(8.6, 1.8, 172, 1, 1, 48);
@@ -922,7 +925,7 @@ function skiGear(T, skiColor, poleColor) {
   skis.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   T.root.add(skis);
   // poles: grip at the origin, shaft along -Y
-  for (const s of ['L', 'R']) {
+  for (const s of LR) {
     const pole = new THREE.Group();
     pole.name = `hum_pole${s}`;
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 112, 8), plainMat(PAL.silver, 0.3, 0.8));
@@ -1091,7 +1094,7 @@ function torso(Ps, I, pitch, roll, twist, headPitch, headYaw, headRoll, breathe 
   Ps.follow(I.Neck, qe(_qb, headPitch * 0.4, headYaw * 0.4, headRoll * 0.4));
   Ps.follow(I.Head, qe(_qb, headPitch * 0.6, headYaw * 0.6, headRoll * 0.6));
   // clavicles ride with the chest, not the neck
-  for (const s of ['L', 'R']) Ps.set(I[`${s}_Clavicle`], Ps.D[I.Spine2]);
+  for (const s of LR) Ps.set(I[BK[s].Clavicle], Ps.D[I.Spine2]);
 }
 
 /** hand target relative to the shoulder, in the chest frame */
@@ -1114,14 +1117,14 @@ function skiPose(inst, st, t, poles) {
   const pitch = 0.1 + c * 0.42 + sp * 0.12 + st.grab * 0.35 + st.crash * 0.35 - st.air * 0.08;
   const total = c * 0.24 + pitch;
   torso(Ps, I, pitch, lean * 0.32 + st.crash * 0.35, -lean * 0.12, -total * 0.8 + st.crash * 0.9, lean * 0.18, -lean * 0.1 + st.crash * 0.3, breathe);
-  for (const s of ['L', 'R']) Ps.limb(I[`${s}_Thigh`], I[`${s}_Calf`], I[`${s}_Foot`], T.P0[I[`${s}_Foot`]], HINT_KNEE[s], IDENT);
+  for (const s of LR) Ps.limb(I[BK[s].Thigh], I[BK[s].Calf], I[BK[s].Foot], T.P0[I[BK[s].Foot]], HINT_KNEE[s], IDENT);
 
   // arms: poles in front of the hips, rhythm with speed; balance in the air; grab; wave; slump
   st.phase += st.dt * (2.4 + 2.6 * sp);
   const swing = Math.sin(st.phase) * Math.min(1, sp * 5) * (0.5 - 0.3 * sp) * ground * (1 - st.crash);
-  for (const s of ['L', 'R']) {
+  for (const s of LR) {
     const sg = s === 'L' ? 1 : -1;
-    const sh = Ps.pos(I[`${s}_UpperArm`]);
+    const sh = Ps.pos(I[BK[s].UpperArm]);
     chestPoint(Ps, I, sh, sg * 7, -36 + swing * sg * 4, 25 + swing * sg * 9 - sp * 4, _tg);
     chestPoint(Ps, I, sh, sg * 24, -20, 20, _tg2); _tg.lerp(_tg2, st.air);
     chestPoint(Ps, I, sh, sg * 12, -48, 6, _tg2); _tg.lerp(_tg2, st.crash);
@@ -1137,11 +1140,11 @@ function skiPose(inst, st, t, poles) {
       _tg.lerp(_tg2, wv);
       _hint.lerp(_h.set(sg, -0.6, 0.2), wv);
     }
-    Ps.limb(I[`${s}_UpperArm`], I[`${s}_Forearm`], I[`${s}_Hand`], _tg, _hint, null);
+    Ps.limb(I[BK[s].UpperArm], I[BK[s].Forearm], I[BK[s].Hand], _tg, _hint, null);
     // pole: from the fist toward the snow behind; raised when waving
     const pole = poles[s];
     if (!pole) continue;
-    Ps.handFrame(I[`${s}_Hand`], _h, _h2);
+    Ps.handFrame(I[BK[s].Hand], _h, _h2);
     _dir.set(sg * 0.16, -1, -0.45 - sp * 0.9);
     _dir.lerp(_tg2.set(sg * 0.3, -0.55, -1), st.air);
     _dir.lerp(_tg2.set(sg * 0.7, -0.3, -0.6), st.crash);
@@ -1241,13 +1244,13 @@ function standPose(inst, st, t) {
     tk * Math.sin(t * 9) * 0.12 - h * 0.18 + Math.sin(t * 0.7) * 0.04,
     tk * Math.sin(t * 2.7) * 0.22 + Math.sin(t * 0.45) * 0.14,
     Math.sin(t * 1.3) * 0.04, br);
-  for (const s of ['L', 'R']) {
-    _tg.copy(T.P0[I[`${s}_Foot`]]); _tg.y += jump;
-    Ps.limb(I[`${s}_Thigh`], I[`${s}_Calf`], I[`${s}_Foot`], _tg, HINT_KNEE[s], IDENT);
+  for (const s of LR) {
+    _tg.copy(T.P0[I[BK[s].Foot]]); _tg.y += jump;
+    Ps.limb(I[BK[s].Thigh], I[BK[s].Calf], I[BK[s].Foot], _tg, HINT_KNEE[s], IDENT);
   }
-  for (const s of ['L', 'R']) {
+  for (const s of LR) {
     const sg = s === 'L' ? 1 : -1;
-    const sh = Ps.pos(I[`${s}_UpperArm`]);
+    const sh = Ps.pos(I[BK[s].UpperArm]);
     chestPoint(Ps, I, sh, sg * 5.5, -50, 3 + br * 0.6, _tg);
     _hint.set(sg * 0.35, 0, -1);
     if (s === 'R' && tk > 0.01) {
@@ -1259,6 +1262,6 @@ function standPose(inst, st, t) {
       _tg.lerp(_tg2, h);
       _hint.lerp(_h.set(sg, -0.6, 0.1), h);
     }
-    Ps.limb(I[`${s}_UpperArm`], I[`${s}_Forearm`], I[`${s}_Hand`], _tg, _hint, null);
+    Ps.limb(I[BK[s].UpperArm], I[BK[s].Forearm], I[BK[s].Hand], _tg, _hint, null);
   }
 }
