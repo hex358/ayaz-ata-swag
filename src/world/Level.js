@@ -66,6 +66,7 @@ export class Level {
     F({ type: 'ring', s: 760, u: 0 });
     // checkpoint arches named after the real runs of this place
     for (const [cs, key] of this.map.checkpoints) F({ type: 'gate', s: cs, key, cp: true });
+    for (const [ss, u, key] of this.map.signs || []) F({ type: 'sign', s: ss, u, key });
     // quest items
     F({ type: 'quest', item: 'puppy', s: Math.round(2120 * k), u: 7 });
     F({ type: 'quest', item: 'carrot', s: Math.round(3010 * k), u: -5 });

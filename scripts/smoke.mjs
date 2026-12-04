@@ -136,6 +136,15 @@ try {
     check(p._errors.length === 0, 'free: no console errors ' + p._errors.slice(0, 3).join(' | '));
     await p.close();
   }
+  // 5b. every map loads, rides and reaches its finish scene
+  for (const map of ['burabay', 'karaganda']) {
+    const p = await open(`/?mode=story&map=${map}&autostart=1&bot=1&debug=finish`, 'map-' + map);
+    let st = null;
+    for (let i = 0; i < 45; i++) { await sleep(1000); st = await state(p); if (st && st.state === 'result') break; }
+    check(st && st.state === 'result', `${map}: story reaches the result screen`);
+    check(p._errors.length === 0, `${map}: no console errors ` + p._errors.slice(0, 3).join(' | '));
+    await p.close();
+  }
   // 6. phone layout
   {
     const p = await browser.newPage();

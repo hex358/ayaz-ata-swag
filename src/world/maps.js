@@ -28,6 +28,7 @@ export const MAPS = {
     gondola: false,
     finish: 'lake',
     checkpoints: [[1100, 'gate_bur1'], [2300, 'gate_bur2'], [3300, 'gate_bur3']],
+    signs: [[700, -13, 'sign_burabay'], [3450, 12, 'sign_okzhetpes']],
   },
   karaganda: {
     id: 'karaganda',
@@ -42,6 +43,7 @@ export const MAPS = {
     headframes: true,
     finish: 'park',
     checkpoints: [[900, 'gate_kar1'], [1900, 'gate_kar2'], [2800, 'gate_kar3']],
+    signs: [[650, 12, 'sign_karaganda'], [1500, -13, 'sign_shakhter'], [2450, 12, 'sign_coal']],
   },
 };
 
