@@ -148,6 +148,9 @@ h1 { margin: 0; font-family: var(--head); font-weight: 900; font-size: clamp(54p
 .stack { display: flex; flex-direction: column; gap: 12px; align-items: stretch; min-width: 300px; text-align: center; animation: enter 280ms var(--ease) both; }
 .stack h2, .result h2 { margin: 0 0 6px; font-family: var(--head); font-weight: 900; font-size: 30px; }
 .stack .pill { justify-content: space-between; }
+.vol { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 6px; font-weight: 800; pointer-events: auto; }
+.vol span { flex: 0 0 76px; text-align: left; }
+.vol input { flex: 1; max-width: 180px; accent-color: var(--warm); height: 28px; }
 .result { width: min(520px, 92vw); text-align: center; animation: enter 360ms var(--ease) both; }
 .result .sub { margin: 0 0 8px; color: var(--muted); font-weight: 700; }
 .stars { display: flex; justify-content: center; gap: 6px; min-height: 10px; }

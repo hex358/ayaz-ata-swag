@@ -70,6 +70,8 @@ export class UI {
             <span class="pill-label">${ICON.note}<span id="pmtitle"></span></span>
             <button class="icon" id="pmnext" aria-label="next">${ICON.next}</button>
           </div>
+          <label class="vol ui-hit"><span data-t="vol_music"></span><input type="range" id="volMusic" min="0" max="100" step="5"></label>
+          <label class="vol ui-hit"><span data-t="vol_sfx"></span><input type="range" id="volSfx" min="0" max="100" step="5"></label>
           <button class="btn ghost" id="tomenu"><span data-t="menu"></span></button>
         </div>
       </section>
@@ -110,6 +112,7 @@ export class UI {
     click('again', () => h.onRestart());
     click('rmenu', () => h.onMenu());
     click('pausebtn', () => h.onPause());
+    for (const id of ['volMusic', 'volSfx']) this.$(id).addEventListener('input', () => h.onVolume?.(+this.$('volMusic').value / 100, +this.$('volSfx').value / 100));
     for (const b of this.root.querySelectorAll('button')) b.addEventListener('pointerenter', () => h.hover?.());
   }
 
@@ -287,6 +290,8 @@ export class UI {
   hideDialogue() { clearInterval(this._dt); this.show('dialogue', false); }
 
   // ---------------------------------------------------------------- pause / result
+  setVolumes(music, sfx) { this.$('volMusic').value = Math.round(music * 100); this.$('volSfx').value = Math.round(sfx * 100); }
+
   showPause(on) { this.show('pause', on); if (on) this.$('resume').focus({ preventScroll: true }); }
 
   showResult(r) {

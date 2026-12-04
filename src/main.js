@@ -42,6 +42,7 @@ class App {
       onMenu: () => this.toMenu(),
       onFinishRun: () => { this.resume(); this.game.endFree(); },
       onPause: () => this.pause(),
+      onVolume: (music, sfx) => { this.vol = { music, sfx }; localStorage.setItem('aa_vol', JSON.stringify(this.vol)); this.audio.setVolumes({ music, sfx }); },
       onTod: () => {
         const order = ['evening', 'night', 'day'];
         const cur = localStorage.getItem('aa_tod') || 'evening';
@@ -56,6 +57,8 @@ class App {
     this.ui.map = this.mapId;
     this.ui.setTouch(this.input.isTouch);
     this.ui.setPixels(this.pipeline.pixelMode);
+    this.vol = JSON.parse(localStorage.getItem('aa_vol') || '{"music":0.55,"sfx":0.85}');
+    this.ui.setVolumes(this.vol.music, this.vol.sfx);
     this.ui.setRecords(this._recs());
     this.ui.applyLang();
     onLang(() => { this.ui.applyLang(); this._rebuild(); });
@@ -65,6 +68,7 @@ class App {
     const unlock = async () => {
       if (this.audio.ready) return;
       await this.audio.unlock();
+      this.audio.setVolumes({ music: this.vol.music, sfx: this.vol.sfx });
       this.audio.setAmbience('mountain');
       this.audio.playTrack(this.userTrack || (this.state === 'title' ? 'dombra' : MODES[this.mode].music));
       this._trackLabel();

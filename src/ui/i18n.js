@@ -19,6 +19,8 @@ const S = {
   px_pixel: { ru: '8-бит', kk: '8-бит', en: '8-bit' },
   px_fine: { ru: 'Реализм', kk: 'Шынайы', en: 'Realistic' },
   sound: { ru: 'Звук', kk: 'Дыбыс', en: 'Sound' },
+  vol_music: { ru: 'Музыка', kk: 'Музыка', en: 'Music' },
+  vol_sfx: { ru: 'Звуки', kk: 'Дыбыстар', en: 'Effects' },
   tod: { ru: 'Время', kk: 'Уақыт', en: 'Time' },
   tod_day: { ru: 'день', kk: 'күндіз', en: 'day' },
   tod_evening: { ru: 'вечер', kk: 'кеш', en: 'evening' },
