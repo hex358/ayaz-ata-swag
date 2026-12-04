@@ -5,6 +5,7 @@ import { PAL, mat, glow } from './palette.js';
 import * as M from './models.js';
 import { SEG } from './Level.js';
 import { mulberry32, clamp, smooth, vnoise } from './Track.js';
+import { spruceParts, createRealSpruce, SPRUCE_H } from './Trees.js';
 
 const CHUNK = 60;
 const AHEAD = 460;
@@ -53,6 +54,42 @@ function makeMarmot() {
   return g;
 }
 
+/** Snow: PBR with procedural micro-relief, groomed corduroy on the piste and glints that catch the light. */
+function makeSnowMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSnowW; varying vec2 vSnowUV;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowW = (modelMatrix * vec4(transformed, 1.0)).xyz; vSnowUV = uv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vSnowW; varying vec2 vSnowUV;
+        float sh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(sh2(i), sh2(i + vec2(1, 0)), f.x), mix(sh2(i + vec2(0, 1)), sh2(i + vec2(1, 1)), f.x), f.y); }
+        vec2 sgrad(vec2 p){ float e = 0.12; return vec2(sn(p + vec2(e, 0.0)) - sn(p - vec2(e, 0.0)), sn(p + vec2(0.0, e)) - sn(p - vec2(0.0, e))) / (2.0 * e); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec2 wp = vSnowW.xz;
+          vec2 g = sgrad(wp * 0.55) * 0.22 + sgrad(wp * 2.3) * 0.07 + sgrad(wp * 9.0) * 0.025;
+          // groomed corduroy on the piste: fine ridges along the run
+          float cord = sin(vSnowUV.x * 10.5) * 0.06 * vSnowUV.y;
+          vec3 pw = vec3(g.x + cord, 0.0, g.y);
+          normal = normalize(normal + (viewMatrix * vec4(pw, 0.0)).xyz);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          // glitter: tiny ice crystals light up when they face the light and the camera
+          vec2 cell = floor(vSnowW.xz * 38.0);
+          float r = sh2(cell + floor(cameraPosition.xz * 0.8));
+          float dcam = length(cameraPosition - vSnowW);
+          float gl = step(0.9972, r) * smoothstep(34.0, 6.0, dcam) * smoothstep(2.0, 5.0, dcam);
+          totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * gl * 1.4;
+        }`);
+  };
+  return m;
+}
+
 export class World {
   constructor(scene, track, level, { t = (k) => k, quality = 1 } = {}) {
     this.scene = scene; this.track = track; this.level = level; this.t = t;
@@ -62,24 +99,31 @@ export class World {
     this.segs = new Map(); // seg index -> entities[]
     this.entities = [];
     this.time = 0;
-    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.terrainMat = makeSnowMaterial();
     this.poolGeo = new THREE.PlaneGeometry(1, 1);
     this.poolMat = new THREE.MeshBasicMaterial({ map: radialTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
     this.beamGeo = new THREE.CylinderGeometry(1.4, 2.6, 70, 10, 1, true); this.beamGeo.translate(0, 35, 0);
     this.beamMat = new THREE.MeshBasicMaterial({ map: beamTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
     this.questBeamMat = this.beamMat.clone(); this.questBeamMat.color = new THREE.Color(0x9fe3ff);
 
-    // forest instancing (3 variants x parts)
-    this.treeSets = [];
+    // forest instancing: detailed spruces near the rider (with shadows), simple ones far away
+    this.treeSets = [];   // near LOD, 3 variants
+    this.farSets = [];    // far LOD, 3 variants
     for (let v = 0; v < 3; v++) {
-      const parts = M.spruceInstanceParts(v).map(({ geometry, material }) => {
-        const im = new THREE.InstancedMesh(geometry, material, TREE_CAP);
-        im.count = 0; im.castShadow = true; im.receiveShadow = false; im.frustumCulled = false;
+      this.treeSets.push(spruceParts(v).map(({ geometry, material }) => {
+        const im = new THREE.InstancedMesh(geometry, material, 700);
+        im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
         this.root.add(im);
         return im;
-      });
-      this.treeSets.push(parts);
+      }));
+      this.farSets.push(M.spruceInstanceParts(v).map(({ geometry, material }) => {
+        const im = new THREE.InstancedMesh(geometry, material, TREE_CAP);
+        im.count = 0; im.castShadow = false; im.frustumCulled = false;
+        this.root.add(im);
+        return im;
+      }));
     }
+    this.lastS = 0;
     const rockParts = M.rockInstanceParts();
     this.rockSet = rockParts.map(({ geometry, material }) => { const im = new THREE.InstancedMesh(geometry, material, 600); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.root.add(im); return im; });
 
@@ -99,57 +143,55 @@ export class World {
     const tr = this.track;
     const s0 = ci * CHUNK;
     const us = [];
-    for (let u = -130; u < -46; u += 7) us.push(u);
-    for (let u = -46; u < 46; u += 2.3) us.push(u);
-    for (let u = 46; u <= 130; u += 7) us.push(u);
+    for (let u = -140; u < -50; u += 6) us.push(u);
+    for (let u = -50; u < 50; u += 1.6) us.push(u);
+    for (let u = 50; u <= 140; u += 6) us.push(u);
     const rows = [];
-    for (let s = s0; s <= s0 + CHUNK + 0.01; s += 2.5) rows.push(s);
-    const P = []; // grid of [x,y,z]
-    for (const s of rows) {
-      const c = tr.cx(s);
-      const row = [];
-      for (const u of us) { const x = c + u; row.push([x, tr.terrainY(x, s), -s]); }
-      P.push(row);
-    }
-    const pos = new Float32Array((rows.length - 1) * (us.length - 1) * 6 * 3);
-    const col = new Float32Array(pos.length);
-    const cSnow = new THREE.Color(PAL.snow), cPiste = new THREE.Color(PAL.snow).lerp(new THREE.Color(PAL.snowShade), 0.12);
-    const cShade = new THREE.Color(PAL.snowShade), cRock = new THREE.Color(PAL.rock), cRockD = new THREE.Color(PAL.rockDark);
+    for (let s = s0; s <= s0 + CHUNK + 0.01; s += 2) rows.push(s);
+    const nu = us.length, nr = rows.length;
+    const pos = new Float32Array(nu * nr * 3);
+    const nor = new Float32Array(nu * nr * 3);
+    const col = new Float32Array(nu * nr * 3);
+    const uv = new Float32Array(nu * nr * 2);
+    const cSnow = new THREE.Color(PAL.snow), cPiste = new THREE.Color(PAL.snow).lerp(new THREE.Color(PAL.snowShade), 0.1);
+    const cRock = new THREE.Color(PAL.rock), cRockD = new THREE.Color(PAL.rockDark);
     const tmp = new THREE.Color();
+    const n = new THREE.Vector3();
     let k = 0;
-    const tri = (a, b, c2) => {
-      const cxm = (a[0] + b[0] + c2[0]) / 3, czm = (a[2] + b[2] + c2[2]) / 3;
-      const sm = -czm;
-      // face normal y
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const vx = c2[0] - a[0], vy = c2[1] - a[1], vz = c2[2] - a[2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const ln = Math.hypot(nx, ny, nz) || 1;
-      const ty = Math.abs(ny / ln);
-      const off = tr.offPiste(cxm, sm);
-      const n1 = vnoise(cxm * 0.11, sm * 0.11);
-      if (off <= 0) {
-        tmp.copy(cPiste).multiplyScalar(0.97 + n1 * 0.05);
-      } else {
-        tmp.copy(cSnow).lerp(cShade, clamp((0.92 - ty) * 1.6, 0, 0.55));
-        if (off > 9 && ty < 0.8 && vnoise(cxm * 0.05 + 7, sm * 0.05) > 0.52) tmp.copy(n1 > 0.5 ? cRock : cRockD);
+    for (let r = 0; r < nr; r++) {
+      const s = rows[r];
+      const c = tr.cx(s);
+      for (let q = 0; q < nu; q++) {
+        const u = us[q];
+        const x = c + u;
+        const y = tr.terrainY(x, s);
+        pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = -s;
+        tr.normal(x, s, n);
+        nor[k * 3] = n.x; nor[k * 3 + 1] = n.y; nor[k * 3 + 2] = n.z;
+        const off = tr.offPiste(x, s);
+        const pisteK = 1 - smooth(0, 2.5, off);
+        const n1 = vnoise(x * 0.09, s * 0.09);
+        tmp.copy(cSnow).lerp(cPiste, pisteK).multiplyScalar(0.97 + n1 * 0.05);
+        if (off > 8 && n.y < 0.82) {
+          const rk = smooth(0.82, 0.62, n.y) * smooth(0.45, 0.62, vnoise(x * 0.05 + 7, s * 0.05));
+          tmp.lerp(n1 > 0.5 ? cRock : cRockD, rk);
+        }
+        col[k * 3] = tmp.r; col[k * 3 + 1] = tmp.g; col[k * 3 + 2] = tmp.b;
+        uv[k * 2] = u; uv[k * 2 + 1] = pisteK; // lateral offset + how much it is groomed piste
+        k++;
       }
-      for (const p of [a, b, c2]) {
-        pos[k] = p[0]; pos[k + 1] = p[1]; pos[k + 2] = p[2];
-        col[k] = tmp.r; col[k + 1] = tmp.g; col[k + 2] = tmp.b; k += 3;
-      }
-    };
-    for (let r = 0; r < rows.length - 1; r++) {
-      for (let q = 0; q < us.length - 1; q++) {
-        const a = P[r][q], b = P[r][q + 1], c2 = P[r + 1][q], d = P[r + 1][q + 1];
-        // rows go downhill (z decreasing). winding so normals point up
-        if ((r + q) % 2) { tri(a, b, c2); tri(b, d, c2); } else { tri(a, d, c2); tri(a, b, d); }
-      }
+    }
+    const idx = [];
+    for (let r = 0; r < nr - 1; r++) for (let q = 0; q < nu - 1; q++) {
+      const a = r * nu + q, b = a + 1, c2 = a + nu, d = c2 + 1;
+      idx.push(a, b, c2, b, d, c2);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.computeVertexNormals();
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, this.terrainMat);
     mesh.receiveShadow = true;
@@ -190,16 +232,27 @@ export class World {
   }
 
   _rebuildForestInstances() {
-    const counts = [0, 0, 0];
+    const counts = [0, 0, 0], far = [0, 0, 0];
     let rc = 0;
+    const sP = this.lastS;
     for (const ch of this.chunks.values()) {
       for (const t of ch.trees) {
-        const set = this.treeSets[t.v];
-        const idx = counts[t.v]++;
-        if (idx >= TREE_CAP) continue;
-        _q.setFromAxisAngle(_up, t.rot); _s.setScalar(t.sc);
-        _m4.compose(_v.set(t.x, t.y, t.z), _q, _s);
-        for (const im of set) im.setMatrixAt(idx, _m4);
+        const ds = -t.z - sP;
+        const near = ds > -80 && ds < 150;
+        _q.setFromAxisAngle(_up, t.rot);
+        if (near) {
+          const idx = counts[t.v]++;
+          if (idx >= 700) continue;
+          _s.setScalar((t.sc * 8) / SPRUCE_H);
+          _m4.compose(_v.set(t.x, t.y, t.z), _q, _s);
+          for (const im of this.treeSets[t.v]) im.setMatrixAt(idx, _m4);
+        } else {
+          const idx = far[t.v]++;
+          if (idx >= TREE_CAP) continue;
+          _s.setScalar(t.sc);
+          _m4.compose(_v.set(t.x, t.y, t.z), _q, _s);
+          for (const im of this.farSets[t.v]) im.setMatrixAt(idx, _m4);
+        }
       }
       for (const r of ch.rocks) {
         if (rc >= 600) break;
@@ -209,7 +262,10 @@ export class World {
         rc++;
       }
     }
-    for (let v = 0; v < 3; v++) for (const im of this.treeSets[v]) { im.count = Math.min(counts[v], TREE_CAP); im.instanceMatrix.needsUpdate = true; }
+    for (let v = 0; v < 3; v++) {
+      for (const im of this.treeSets[v]) { im.count = Math.min(counts[v], 700); im.instanceMatrix.needsUpdate = true; }
+      for (const im of this.farSets[v]) { im.count = Math.min(far[v], TREE_CAP); im.instanceMatrix.needsUpdate = true; }
+    }
     for (const im of this.rockSet) { im.count = rc; im.instanceMatrix.needsUpdate = true; }
   }
 
@@ -373,7 +429,7 @@ export class World {
         break;
       }
       case 'tree': {
-        o = M.createSpruce(it.h || 8, true);
+        o = createRealSpruce(it.h || 8, Math.floor(Math.random() * 3));
         o.rotation.y = Math.random() * 6.28;
         e.y = gy - 0.2; e.r = 1.0 + (it.h || 8) * 0.03; e.solid = true; e.top = gy + (it.h || 8);
         break;
@@ -661,6 +717,7 @@ export class World {
   // ---------------------------------------------------------------- update
   update(dt, sPlayer, playerPos) {
     this.time += dt;
+    this.lastS = sPlayer;
     const tr = this.track;
     tr.prune(sPlayer);
     // segments first (they register ramps/pockets before terrain needs them)
@@ -776,6 +833,7 @@ export class World {
     }
     for (const e of this.entities) if (e.dispose) e.dispose();
     for (const set of this.treeSets) for (const im of set) im.dispose();
+    for (const set of this.farSets) for (const im of set) im.dispose();
     for (const im of this.rockSet) im.dispose();
     for (const g of [this.poolGeo, this.beamGeo, this.postGeo, ...(this.ownGeos || [])]) g.dispose();
     this.poolMat.map.dispose(); this.poolMat.dispose();

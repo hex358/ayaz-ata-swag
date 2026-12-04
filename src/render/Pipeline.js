@@ -17,12 +17,13 @@ const GradeShader = {
     uSpeed: { value: 0.0 },
     uTime: { value: 0.0 },
     uRes: { value: new THREE.Vector2(640, 360) },
+    uGrain: { value: 1.0 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uVignette, uWarm, uFlash, uFade, uSpeed, uTime; uniform vec2 uRes;
+    uniform sampler2D tDiffuse; uniform float uVignette, uWarm, uFlash, uFade, uSpeed, uTime, uGrain; uniform vec2 uRes;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
@@ -37,6 +38,10 @@ const GradeShader = {
           acc += texture2D(tDiffuse, uv - d * float(i) * 0.012 * uSpeed * smoothstep(0.15, 0.6, r)).rgb;
         }
         c = acc / 5.0;
+        // a touch of lens fringing at the edges when really fast
+        vec2 dd = (uv - 0.5) * 0.004 * uSpeed;
+        c.r = mix(c.r, texture2D(tDiffuse, uv - dd).r, 0.6);
+        c.b = mix(c.b, texture2D(tDiffuse, uv + dd).b, 0.6);
       }
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // split tone: cool shadows, warm highlights
@@ -51,6 +56,8 @@ const GradeShader = {
       c = mix(c, vec3(0.03, 0.04, 0.08), uFade);
       // ordered-ish dither keeps gradients from banding at low res
       c += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0 * 1.5;
+      // fine film grain (realistic mode)
+      c += (hash(gl_FragCoord.xy * 1.37 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.022 * uGrain * (0.4 + 0.6 * (1.0 - l));
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -63,12 +70,13 @@ export class Pipeline {
     r.setPixelRatio(1);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = 0.92;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.domElement.id = 'gl';
     container.appendChild(r.domElement);
-    this.pixelMode = localStorage.getItem('aa_pixels') || 'pixel'; // 'pixel' | 'fine'
+    this.pixelMode = localStorage.getItem('aa_gfx') || 'real'; // 'real' | 'pixel'
+    this.quality = 1; // dynamic resolution scale, lowered by App when FPS drops
     this.composer = null;
     this.scene = null; this.camera = null;
     this.grade = null;
@@ -85,10 +93,12 @@ export class Pipeline {
 
   _build() {
     const r = this.renderer;
-    this.composer = new EffectComposer(r);
+    // multisampled HDR target: clean edges in the realistic mode
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(r, rt);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.9, 0.5, 1.05);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 1.5);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
@@ -96,12 +106,17 @@ export class Pipeline {
   }
 
   pixelScale() {
-    if (this.pixelMode === 'fine') return Math.max(1, window.innerHeight / 1080);
     const h = window.innerHeight;
-    return Math.max(1, Math.min(4, Math.floor(h / 330)));
+    if (this.pixelMode === 'pixel') return Math.max(1, Math.min(4, Math.floor(h / 330)));
+    // realistic: up to 1.25x CSS pixels, never above ~1200 lines, times the dynamic quality
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    const ih = Math.min(h * dpr, 1200) * this.quality;
+    return h / ih;
   }
 
-  setPixelMode(m) { this.pixelMode = m; localStorage.setItem('aa_pixels', m); this.resize(); }
+  setPixelMode(m) { this.pixelMode = m; localStorage.setItem('aa_gfx', m); this.resize(); }
+
+  setQuality(q) { q = Math.max(0.55, Math.min(1, q)); if (Math.abs(q - this.quality) > 0.01) { this.quality = q; this.resize(); } }
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -111,6 +126,7 @@ export class Pipeline {
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';
     this.renderer.domElement.style.imageRendering = this.pixelMode === 'pixel' ? 'pixelated' : 'auto';
+    if (this.grade) this.grade.uniforms.uGrain.value = this.pixelMode === 'pixel' ? 0 : 1;
     if (this.composer) {
       this.composer.setPixelRatio(1);
       this.composer.setSize(iw, ih);

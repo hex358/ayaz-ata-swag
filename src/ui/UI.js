@@ -140,7 +140,7 @@ export class UI {
 
   setTod(v) { this.tod = v; const b = this.$('tod'); b.textContent = `${t('tod')}: ${t('tod_' + v)}`; b.hidden = this.mode !== 'free'; }
   setTouch(v) { this.touch = v; this.$('controls').textContent = t(v ? 'controls_touch' : 'controls_kb'); }
-  setPixels(mode) { this.pixels = mode; this.$('pixels').textContent = `${t('pixels')}: ${t(mode === 'fine' ? 'px_fine' : 'px_pixel')}`; }
+  setPixels(mode) { this.pixels = mode; this.$('pixels').textContent = `${t('pixels')}: ${t(mode === 'pixel' ? 'px_pixel' : 'px_fine')}`; }
   setTrack(title) {
     this.trackTitle = title;
     const s = typeof title === 'object' ? (title[getLang()] || title.ru) : title;

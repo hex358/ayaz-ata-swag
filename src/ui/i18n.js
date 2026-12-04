@@ -17,7 +17,7 @@ const S = {
   no_records: { ru: 'Пока пусто. Первый спуск — твой.', kk: 'Әзірге бос. Алғашқы түсу — сенікі.', en: 'Empty so far. The first run is yours.' },
   pixels: { ru: 'Графика', kk: 'Графика', en: 'Graphics' },
   px_pixel: { ru: '8-бит', kk: '8-бит', en: '8-bit' },
-  px_fine: { ru: 'Чётко', kk: 'Анық', en: 'Crisp' },
+  px_fine: { ru: 'Реализм', kk: 'Шынайы', en: 'Realistic' },
   sound: { ru: 'Звук', kk: 'Дыбыс', en: 'Sound' },
   tod: { ru: 'Время', kk: 'Уақыт', en: 'Time' },
   tod_day: { ru: 'день', kk: 'күндіз', en: 'day' },

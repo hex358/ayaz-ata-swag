@@ -1,54 +1,98 @@
-// Sky dome (dusk -> night), stars, moon, low-poly Zailiysky Alatau ridges,
-// the lights of Almaty in the valley. Everything follows the camera.
+// Physically based dusk sky (Preetham) + clouds, stars and moon on top,
+// lit and hazed mountain ranges (Zailiysky Alatau, Pik Talgar behind the pass),
+// the lights of Almaty in the valley, and the image-based lighting baked from it.
 import * as THREE from 'three';
+import { Sky as PreethamSky } from 'three/addons/objects/Sky.js';
 import { PAL } from './palette.js';
-import { mulberry32 } from './Track.js';
+import { mulberry32, vnoise } from './Track.js';
 
 const C = (h) => new THREE.Color(h);
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+
+const SUN_AZ = new THREE.Vector3(-0.58, 0, -0.81).normalize(); // low in the west, ahead-left of the run
+const MOON_DIR = new THREE.Vector3(0.3, 0.62, -0.72).normalize();
+const _sunUp = new THREE.Vector3();
+
+function fbm(x, y) {
+  let a = 0, f = 1, amp = 1, sum = 0;
+  for (let i = 0; i < 5; i++) { a += (vnoise(x * f, y * f) - 0.5) * amp; sum += amp; f *= 2.03; amp *= 0.5; }
+  return a / sum;
+}
+
+const RIDGE_VERT = /* glsl */`
+  varying vec3 vN; varying float vH; varying vec3 vW;
+  uniform float uHeight;
+  void main(){
+    vN = normalize(mat3(modelMatrix) * normal);
+    vH = clamp((position.y + 300.0) / (uHeight + 300.0), 0.0, 1.0);
+    vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+const RIDGE_FRAG = /* glsl */`
+  uniform vec3 uLightDir, uLightCol, uAmb, uHaze; uniform float uHazeBase;
+  varying vec3 vN; varying float vH; varying vec3 vW;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  void main(){
+    vec3 n = normalize(vN);
+    float slope = n.y;
+    float streak = h(floor(vW.xz * 0.02));
+    float snow = smoothstep(0.42, 0.72, slope + (streak - 0.5) * 0.25) * smoothstep(0.18, 0.45, vH);
+    vec3 rock = vec3(0.16, 0.17, 0.2);
+    vec3 snowC = vec3(0.86, 0.9, 1.0);
+    vec3 base = mix(rock, snowC, snow);
+    float diff = max(dot(n, uLightDir), 0.0);
+    vec3 col = base * (uLightCol * diff + uAmb * (0.55 + 0.45 * slope));
+    float haze = clamp(uHazeBase + (1.0 - vH) * 0.55, 0.0, 0.92);
+    col = mix(col, uHaze, haze);
+    gl_FragColor = vec4(col, 1.0);
+  }`;
 
 export class Sky {
   constructor(scene) {
     this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.night = 0; // 0 dusk .. 1 midnight
+    this.night = 0; this.day = 0;
 
-    // --- dome
+    // --- Preetham atmosphere with soft clouds
+    this.atmo = new PreethamSky();
+    this.atmo.scale.setScalar(1600);
+    const u = this.atmo.material.uniforms;
+    u.turbidity.value = 4.0; u.rayleigh.value = 1.3; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.84;
+    u.cloudCoverage.value = 0.32; u.cloudDensity.value = 0.35; u.cloudScale.value = 0.00025; u.cloudElevation.value = 0.42;
+    this.atmo.frustumCulled = false;
+    this.atmo.renderOrder = -11;
+    this.group.add(this.atmo);
+
+    // --- stars, moon and the night tint, added on top of the atmosphere
     this.uniforms = {
-      uTop: { value: C(PAL.skyTop) }, uMid: { value: C(PAL.skyMid) }, uHor: { value: C(PAL.skyHorizon) },
+      uNight: { value: 0 }, uDay: { value: 0 }, uTime: { value: 0 },
+      uMoonDir: { value: MOON_DIR.clone() },
       uNightTop: { value: C(PAL.skyNightTop) }, uNightHor: { value: C(PAL.skyNightHorizon) },
-      uNight: { value: 0 }, uDay: { value: 0 }, uTime: { value: 0 }, uMoonDir: { value: new THREE.Vector3(-0.45, 0.42, -0.78).normalize() },
     };
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(1800, 32, 16),
+      new THREE.SphereGeometry(1500, 48, 24),
       new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uniforms,
+        side: THREE.BackSide, depthWrite: false, fog: false, transparent: true, blending: THREE.AdditiveBlending, uniforms: this.uniforms,
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`,
-        fragmentShader: `
-          uniform vec3 uTop,uMid,uHor,uNightTop,uNightHor,uMoonDir; uniform float uNight,uDay,uTime; varying vec3 vDir;
-          float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+        fragmentShader: /* glsl */`
+          uniform vec3 uNightTop, uNightHor, uMoonDir; uniform float uNight, uDay, uTime; varying vec3 vDir;
+          float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
           void main(){
             vec3 d = normalize(vDir);
             float h = clamp(d.y, -0.2, 1.0);
-            vec3 dusk = mix(uHor, uMid, smoothstep(-0.02, 0.22, h));
-            dusk = mix(dusk, uTop, smoothstep(0.18, 0.75, h));
-            // warm glow toward the west (sunset side, -x)
-            float west = pow(max(0.0, dot(d, normalize(vec3(-1.0, 0.05, 0.25)))), 6.0);
-            dusk += vec3(1.0, 0.55, 0.3) * west * 0.35 * (1.0 - smoothstep(0.0, 0.3, h));
-            vec3 night = mix(uNightHor, uNightTop, smoothstep(-0.02, 0.5, h));
-            vec3 col = mix(dusk, night, uNight);
-            vec3 day = mix(vec3(0.80, 0.88, 0.95), vec3(0.20, 0.45, 0.80), smoothstep(-0.02, 0.6, h));
-            col = mix(col, day, uDay);
-            // stars
-            vec3 sp = floor(d * 260.0);
+            vec3 col = mix(uNightHor, uNightTop, smoothstep(-0.02, 0.5, h)) * uNight * 0.9;
+            vec3 sp = floor(d * 420.0);
             float s = hash(sp);
-            float star = step(0.9965, s) * smoothstep(0.05, 0.35, h);
-            float tw = 0.6 + 0.4 * sin(uTime * 2.0 + s * 80.0);
-            col += vec3(1.0, 0.95, 0.85) * star * tw * (0.35 + 0.9 * uNight) * (1.0 - uDay);
-            // moon
+            float star = step(0.9978, s) * smoothstep(0.04, 0.3, h);
+            float tw = 0.55 + 0.45 * sin(uTime * (1.5 + s * 3.0) + s * 90.0);
+            col += vec3(0.95, 0.96, 1.0) * star * tw * (0.15 + 1.6 * uNight) * (1.0 - uDay);
+            float band = exp(-pow(dot(d, normalize(vec3(0.4, 0.2, 0.9))) * 3.2, 2.0)) * smoothstep(0.1, 0.5, h);
+            col += vec3(0.25, 0.28, 0.38) * band * uNight * 0.25 * (0.6 + 0.4 * hash(floor(d * 140.0)));
             float m = dot(d, normalize(uMoonDir));
-            col += vec3(1.0, 0.96, 0.85) * smoothstep(0.9993, 0.9996, m) * 1.6;
-            col += vec3(0.6, 0.65, 0.8) * pow(max(m, 0.0), 180.0) * 0.35;
+            col += vec3(1.0, 0.97, 0.88) * smoothstep(0.99955, 0.99975, m) * 2.4 * (0.35 + 0.65 * uNight) * (1.0 - uDay);
+            col += vec3(0.5, 0.58, 0.8) * pow(max(m, 0.0), 220.0) * 0.5 * uNight;
             gl_FragColor = vec4(col, 1.0);
           }`,
       }),
@@ -57,90 +101,27 @@ export class Sky {
     dome.frustumCulled = false;
     this.group.add(dome);
 
-    // --- mountain ridges (two rings, low poly)
-    this.ridges = [];
-    const ridge = (radius, height, color, seed, count) => {
-      const rnd = mulberry32(seed);
-      const g = new THREE.BufferGeometry();
-      const pos = [];
-      const N = count;
-      const peaks = [];
-      for (let i = 0; i <= N; i++) {
-        const a = (i / N) * Math.PI * 2;
-        let hgt = height * (0.35 + 0.65 * rnd());
-        // big named peaks ahead-left (Talgar side) and right
-        const ahead = Math.cos(a - Math.PI) ; // a = PI is -z (ahead)
-        hgt *= 0.75 + 0.4 * Math.max(0, Math.cos(a - 2.4)) + 0.25 * Math.max(0, Math.cos(a - 4.0));
-        peaks.push([Math.sin(a) * radius, hgt, -Math.cos(a) * radius]);
-      }
-      for (let i = 0; i < N; i++) {
-        const [x0, h0, z0] = peaks[i], [x1, h1, z1] = peaks[i + 1];
-        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, mh = Math.max(h0, h1) * (0.9 + rnd() * 0.25);
-        // two triangles per span: base -> peak
-        pos.push(x0, -300, z0, x1, -300, z1, mx, mh, mz);
-        pos.push(x0, -300, z0, mx, mh, mz, x0, h0, z0);
-        pos.push(mx, mh, mz, x1, -300, z1, x1, h1, z1);
-      }
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.computeVertexNormals();
-      // snow caps via vertex colour by height
-      const col = [];
-      const base = C(color), snow = C(PAL.snowShade).lerp(C(PAL.snow), 0.3);
-      for (let i = 0; i < pos.length; i += 3) {
-        const y = pos[i + 1];
-        const k = THREE.MathUtils.smoothstep(y, height * 0.45, height * 0.8);
-        const c = base.clone().lerp(snow, k);
-        col.push(c.r, c.g, c.b);
-      }
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false }));
-      m.renderOrder = -9;
-      m.frustumCulled = false;
-      this.group.add(m);
-      this.ridges.push(m);
-      return m;
-    };
-    this.far = ridge(1500, 520, PAL.mountainFar, 11, 70);
-    // Pik Talgar 4979 m: a white pyramid towering over the pass, behind the start
-    {
-      const pg = new THREE.ConeGeometry(420, 820, 5, 1);
-      const pc = [];
-      const pos = pg.attributes.position;
-      const snowC = C(PAL.snow), rockC = C(PAL.mountainFar);
-      for (let i = 0; i < pos.count; i++) { const k = THREE.MathUtils.smoothstep(pos.getY(i), -410, 100); const c = rockC.clone().lerp(snowC, 0.35 + k * 0.65); pc.push(c.r, c.g, c.b); }
-      pg.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
-      const peak = new THREE.Mesh(pg.toNonIndexed(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false }));
-      peak.position.set(-260, 150, 1350);
-      peak.rotation.y = 0.4;
-      peak.renderOrder = -9;
-      peak.frustumCulled = false;
-      this.group.add(peak);
-      this.ridges.push(peak);
-      this.peak = peak;
-    }
-    this.near = ridge(1150, 300, PAL.mountainNear, 23, 54);
+    // --- mountain ranges
+    this.ridgeMats = [];
+    this.far = this._range({ radius: 1650, depth: 520, height: 760, seed: 11, segs: 220, rows: 7, talgar: true });
+    this.near = this._range({ radius: 1080, depth: 320, height: 360, seed: 23, segs: 170, rows: 6 });
     this.near.renderOrder = -8;
 
-    // --- city lights of Almaty: warm points far ahead and below
+    // --- Almaty city lights + the dark valley floor under them
     const rnd = mulberry32(99);
     const cityPos = [], cityCol = [];
     const warm = [C(PAL.windowGlow), C(PAL.lantern), C(0xfff1d0), C(0xffe0a0), C(0x9fd3ff)];
-    for (let i = 0; i < 2600; i++) {
-      // a fan-shaped valley ahead (-z)
+    for (let i = 0; i < 3200; i++) {
       const a = (rnd() - 0.5) * 1.6;
       const r = 900 + Math.pow(rnd(), 0.7) * 600;
-      // streets: snap some points to lines
-      const street = rnd() < 0.6;
-      const x = Math.sin(a) * r + (street ? Math.round(rnd() * 20) * 0 : 0);
-      const z = -Math.cos(a) * r;
-      cityPos.push(x, -330 + rnd() * 6, z);
+      cityPos.push(Math.sin(a) * r, -330 + rnd() * 6, -Math.cos(a) * r);
       const c = warm[Math.floor(rnd() * warm.length)];
       cityCol.push(c.r, c.g, c.b);
     }
     const cg = new THREE.BufferGeometry();
     cg.setAttribute('position', new THREE.Float32BufferAttribute(cityPos, 3));
     cg.setAttribute('color', new THREE.Float32BufferAttribute(cityCol, 3));
-    this.cityMat = new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, fog: false, transparent: true, opacity: 0.0, depthWrite: false, toneMapped: false });
+    this.cityMat = new THREE.PointsMaterial({ size: 2.0, sizeAttenuation: false, vertexColors: true, fog: false, transparent: true, opacity: 0.0, depthWrite: false, toneMapped: false });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(2400, 24), new THREE.MeshBasicMaterial({ color: 0x0e1424, fog: false, depthWrite: false }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -333; floor.renderOrder = -8;
     this.valley = floor;
@@ -149,28 +130,148 @@ export class Sky {
     this.city.renderOrder = -7;
     this.city.frustumCulled = false;
     this.group.add(this.city);
+
+    // lighting the game reads every frame
+    this.sunDir = new THREE.Vector3();
+    this.lightDir = new THREE.Vector3();
+    this.lightColor = new THREE.Color();
+    this.lightIntensity = 2;
+    this.skyLight = new THREE.Color();
+    this.groundLight = new THREE.Color();
+    this.hemiIntensity = 1;
+    this.fogColor = new THREE.Color();
+    this.envDirty = true;
+    this._compute();
   }
 
-  setNight(k) { this.night = k; this.uniforms.uNight.value = k; }
+  _range({ radius, depth, height, seed, segs, rows, talgar = false }) {
+    const pos = [], idx = [];
+    const ph = seed * 1.7;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      let crest = 0.45 + 0.55 * (0.5 + fbm(Math.cos(a) * 2.1 + ph, Math.sin(a) * 2.1 - ph));
+      crest = Math.pow(Math.max(0.05, crest), 1.6) * 1.35;
+      if (talgar) {
+        const da = Math.atan2(Math.sin(a - (Math.PI + 0.22)), Math.cos(a - (Math.PI + 0.22)));
+        crest += 1.25 * Math.exp(-(da * da) / 0.006); // Pik Talgar, 4979 m
+        const db = Math.atan2(Math.sin(a - 2.45), Math.cos(a - 2.45));
+        crest += 0.6 * Math.exp(-(db * db) / 0.01);
+      }
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows;
+        const r = radius + t * depth;
+        const prof = Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), 0.75);
+        const detail = fbm(Math.cos(a) * 14 + t * 3 + ph, Math.sin(a) * 14 - t * 3) * 0.28;
+        const y = -300 + height * crest * Math.max(0, prof + detail * prof);
+        pos.push(Math.sin(a) * r, y, -Math.cos(a) * r);
+      }
+    }
+    const W = rows + 1;
+    for (let i = 0; i < segs; i++) for (let j = 0; j < rows; j++) {
+      const a = i * W + j, b = (i + 1) * W + j;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.ShaderMaterial({
+      vertexShader: RIDGE_VERT, fragmentShader: RIDGE_FRAG, fog: false, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: {
+        uHeight: { value: height }, uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uLightCol: { value: new THREE.Color(1, 1, 1) },
+        uAmb: { value: new THREE.Color(0.3, 0.35, 0.5) }, uHaze: { value: new THREE.Color(0.6, 0.6, 0.7) }, uHazeBase: { value: radius > 1500 ? 0.34 : 0.18 },
+      },
+    });
+    this.ridgeMats.push(m);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.renderOrder = -9;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  _compute() {
+    const nk = this.night, dk = this.day;
+    const elev = dk ? 0.62 : lerp(0.05, -0.2, clamp01(nk * 1.15));
+    this.sunDir.copy(SUN_AZ).multiplyScalar(Math.cos(elev)).setY(Math.sin(elev)).normalize();
+    this.atmo.material.uniforms.sunPosition.value.copy(this.sunDir).multiplyScalar(450000);
+    this.atmo.material.uniforms.turbidity.value = dk ? 2.5 : lerp(4.0, 2.5, nk);
+    this.atmo.material.uniforms.rayleigh.value = dk ? 1.0 : lerp(1.3, 0.5, nk);
+    const dusk = dk ? 1 : clamp01(1 - nk * 1.5);
+    if (dk) {
+      this.lightDir.copy(this.sunDir);
+      this.lightColor.setRGB(1.0, 0.95, 0.88); this.lightIntensity = 2.2;
+      this.skyLight.setRGB(0.62, 0.74, 0.95); this.groundLight.setRGB(0.55, 0.5, 0.45); this.hemiIntensity = 1.2;
+      this.fogColor.setRGB(0.72, 0.8, 0.9);
+    } else {
+      _sunUp.copy(this.sunDir).setY(Math.max(0.09, this.sunDir.y)).normalize();
+      this.lightDir.copy(MOON_DIR).lerp(_sunUp, dusk).normalize();
+      this.lightColor.setRGB(lerp(0.5, 1.0, dusk), lerp(0.6, 0.62, dusk), lerp(0.95, 0.4, dusk));
+      this.lightIntensity = lerp(0.7, 1.7, dusk);
+      this.skyLight.setRGB(lerp(0.14, 0.5, dusk), lerp(0.19, 0.52, dusk), lerp(0.36, 0.72, dusk));
+      this.groundLight.setRGB(lerp(0.08, 0.42, dusk), lerp(0.08, 0.32, dusk), lerp(0.14, 0.32, dusk));
+      this.hemiIntensity = lerp(0.8, 0.75, dusk);
+      this.fogColor.setRGB(lerp(0.07, 0.62, dusk), lerp(0.09, 0.52, dusk), lerp(0.17, 0.55, dusk));
+    }
+    for (const m of this.ridgeMats) {
+      m.uniforms.uLightDir.value.copy(this.lightDir);
+      m.uniforms.uLightCol.value.copy(this.lightColor).multiplyScalar(dk ? 1.3 : lerp(0.45, 1.35, dusk));
+      m.uniforms.uAmb.value.copy(this.skyLight).multiplyScalar(dk ? 0.75 : 0.65);
+      m.uniforms.uHaze.value.copy(this.fogColor);
+    }
+  }
+
+  setNight(k) {
+    if (Math.abs(k - (this._envNight ?? -1)) > 0.04) this.envDirty = true;
+    this.night = k; this.uniforms.uNight.value = k; this._compute();
+  }
+  setDay(d) { if (d !== this.day) this.envDirty = true; this.day = d; this.uniforms.uDay.value = d; this._compute(); }
+
+  /** Bake image-based lighting from the current sky (only when the sky changed enough). */
+  bakeEnv(renderer) {
+    if (!this.envDirty) return this.envTex;
+    this.envDirty = false;
+    this._envNight = this.night;
+    if (!this.pmrem) {
+      this.pmrem = new THREE.PMREMGenerator(renderer);
+      this.envScene = new THREE.Scene();
+      this.envSky = new THREE.Mesh(this.atmo.geometry, this.atmo.material);
+      this.envSky.scale.setScalar(100);
+      this.envScene.add(this.envSky);
+      const gnd = new THREE.Mesh(new THREE.CircleGeometry(80, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      gnd.rotation.x = -Math.PI / 2; gnd.position.y = -2;
+      this.envGround = gnd; this.envScene.add(gnd);
+    }
+    this.envGround.material.color.copy(this.groundLight).multiplyScalar(0.9);
+    const u = this.atmo.material.uniforms;
+    u.showSunDisc.value = 0;
+    const rt = this.pmrem.fromScene(this.envScene, 0.04, 0.1, 400);
+    u.showSunDisc.value = 1;
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = rt;
+    this.envTex = rt.texture;
+    return this.envTex;
+  }
+
   dispose() {
     this.scene.remove(this.group);
     this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    if (this.envRT) this.envRT.dispose();
+    if (this.pmrem) this.pmrem.dispose();
+    if (this.envGround) { this.envGround.geometry.dispose(); this.envGround.material.dispose(); }
   }
-  setDay(d) { this.day = d; this.uniforms.uDay.value = d; }
 
   update(dt, camera, progress = 0) {
     this.uniforms.uTime.value += dt;
+    this.atmo.material.uniforms.time.value += dt;
     this.group.position.set(camera.position.x, camera.position.y, camera.position.z);
-    // ridges sit a bit lower when we are high up, rise as we descend
     const lift = -60 + progress * 120;
     this.far.position.y = lift;
-    if (this.peak) this.peak.position.y = 150 + lift * 1.2;
     this.near.position.y = lift - 20;
-    this.cityMat.opacity = (0.35 + 0.65 * Math.min(1, this.night * 0.8 + progress * 0.6)) * (1 - (this.day || 0));
+    this.cityMat.opacity = (0.35 + 0.65 * Math.min(1, this.night * 0.8 + progress * 0.6)) * (1 - this.day);
     this.city.position.y = 80 - progress * 140;
     this.valley.position.y = -333 + this.city.position.y;
-    { const vn = this.night; this.valley.material.color.setRGB(0.055 + 0.04 * (1 - vn), 0.075 + 0.04 * (1 - vn), 0.13 + 0.05 * (1 - vn)); }
-    const nk = this.night;
-    for (const r of this.ridges) r.material.color.setScalar(1 - nk * 0.55);
+    // the valley floor melts into the haze at dusk and goes dark at night
+    this.valley.material.color.copy(this.fogColor).multiplyScalar(0.55 + 0.25 * (1 - this.night));
   }
 }

@@ -32,7 +32,7 @@ class App {
       onMode: (m) => this.setMode(m),
       onMusic: (d) => this.cycleMusic(d),
       onLang: (l) => setLang(l),
-      onPixels: () => { const m = this.pipeline.pixelMode === 'pixel' ? 'fine' : 'pixel'; this.pipeline.setPixelMode(m); this.ui.setPixels(m); },
+      onPixels: () => { const m = this.pipeline.pixelMode === 'pixel' ? 'real' : 'pixel'; this.pipeline.setPixelMode(m); this.ui.setPixels(m); },
       onResume: () => this.resume(),
       onRestart: () => this.restart(),
       onMenu: () => this.toMenu(),
@@ -185,6 +185,7 @@ class App {
       this.state = 'interior';
       await this.ui.fade(1, 300);
       this.ui.show('hud', false);
+      this.interior.ensureEnv(this.pipeline.renderer);
       this.interior.begin(house);
       this.pipeline.setView(this.interior.scene, this.interior.camera);
       this.audio.setAmbience('interior');
@@ -249,6 +250,14 @@ class App {
     this.last = now;
     if (!(dt > 0)) dt = 1 / 60;
     this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
+    // dynamic resolution: keep weak laptops above ~40 FPS in the realistic mode
+    this.qT = (this.qT || 0) + dt;
+    if (this.qT > 2 && this.pipeline.pixelMode !== 'pixel' && !document.hidden) {
+      this.qT = 0;
+      const q = this.pipeline.quality;
+      if (this.fps < 42) this.pipeline.setQuality(q - 0.1);
+      else if (this.fps > 57 && q < 1) this.pipeline.setQuality(q + 0.05);
+    }
     dt = Math.min(dt, 1 / 20);
     const input = this.input.read(dt);
 

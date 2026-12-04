@@ -46,11 +46,13 @@ export class Game {
     scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffcf9a, 1.7);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
-    sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 140;
-    this.sun.shadow.bias = -0.0008;
-    this.sun.shadow.normalBias = 0.04;
+    sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 180;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.radius = 3;
+    scene.environmentIntensity = 0.45;
     scene.add(this.sun, this.sun.target);
     this.sky = new Sky(scene);
     this.world = new World(scene, this.track, this.level, { t });
@@ -119,20 +121,13 @@ export class Game {
   }
 
   _applyNight(k) {
-    this.sky.setNight(k);
-    if (this.day) {
-      this.sky.setDay(1);
-      this.fog.color.setHex(0xc4d2e4); this.fog.density = 0.0032;
-      this.hemi.color.setHex(0xc4dcf5); this.hemi.intensity = 1.35;
-      this.sun.color.setHex(0xfff0d8); this.sun.intensity = 2.3;
-      return;
-    }
-    this.fog.color.copy(NIGHT_C.fogDusk).lerp(NIGHT_C.fogNight, k);
-    this.fog.density = 0.0042 + k * 0.0016;
-    this.hemi.intensity = 1.15 - k * 0.55;
-    this.hemi.color.copy(NIGHT_C.hemiDusk).lerp(NIGHT_C.hemiNight, k);
-    this.sun.color.copy(NIGHT_C.sunDusk).lerp(NIGHT_C.sunNight, k);
-    this.sun.intensity = 1.75 - k * 1.05;
+    const S = this.sky;
+    S.setNight(k);
+    if (this.day) S.setDay(1);
+    this.fog.color.copy(S.fogColor);
+    this.fog.density = this.day ? 0.0024 : 0.0034 + k * 0.0012;
+    this.hemi.color.copy(S.skyLight); this.hemi.groundColor.copy(S.groundLight); this.hemi.intensity = S.hemiIntensity;
+    this.sun.color.copy(S.lightColor); this.sun.intensity = S.lightIntensity;
   }
 
   // ------------------------------------------------------------------ frame
@@ -167,9 +162,12 @@ export class Game {
     this.camRig.update(dt, P);
     const progress = this.mode === 'story' ? clamp(P.s / STORY.finishS, 0, 1) : clamp(P.s / 8000, 0, 1);
     this.sky.update(dt, this.camera, progress);
-    // shadow box follows the rider
-    this.sun.position.set(P.pos.x - 30, P.pos.y + 45, P.pos.z + 18);
+    // key light (sun at dusk, moon at night) follows the rider for crisp shadows
+    this.sun.position.copy(P.pos).addScaledVector(this.sky.lightDir, 70);
     this.sun.target.position.copy(P.pos);
+    // image-based lighting baked from the sky when it changes
+    const env = this.sky.bakeEnv(this.app.pipeline.renderer);
+    if (env && this.scene.environment !== env) this.scene.environment = env;
     // effects
     const ps = this.app.pipeline.size;
     const pxScale = ps ? ps.ih / (2 * Math.tan((this.camera.fov * Math.PI) / 360)) : 300;

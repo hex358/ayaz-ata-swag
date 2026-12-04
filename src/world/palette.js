@@ -80,11 +80,13 @@ export const PAL = {
 
 const matCache = new Map();
 
-/** Flat-shaded low-poly material, cached by colour+options. */
+/** Faceted PBR material, cached by colour+options. */
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (matCache.has(key)) return matCache.get(key);
-  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts });
+  // PBR everywhere: lit by the sun/moon and by the sky's image-based light
+  const rough = color === PAL.ice ? 0.35 : color === PAL.snow || color === PAL.fur || color === PAL.beard ? 0.92 : 0.8;
+  const m = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: rough, metalness: 0, ...opts });
   matCache.set(key, m);
   return m;
 }

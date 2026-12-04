@@ -3,14 +3,16 @@ import * as THREE from 'three';
 import * as M from '../world/models.js';
 import { Particles } from '../world/FX.js';
 import { PAL } from '../world/palette.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export class Interior {
   constructor() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x120c0a);
     this.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 200);
-    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a2418, 0.75));
-    const key = new THREE.DirectionalLight(0xffd7a8, 0.6); key.position.set(3, 6, 5); this.scene.add(key);
+    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a2418, 1.4));
+    const key = new THREE.DirectionalLight(0xffd7a8, 1.6); key.position.set(3, 6, 5); this.scene.add(key);
+    this.scene.environmentIntensity = 0.5;
     this.rooms = {};
     this.guest = M.createAyazAta();
     this.scene.add(this.guest.group);
@@ -33,6 +35,16 @@ export class Interior {
   }
 
   /** set up the scene for a house; the caller drives dialogue */
+  /** warm image-based light for the PBR materials (built once) */
+  ensureEnv(renderer) {
+    if (this.scene.environment) return;
+    const pm = new THREE.PMREMGenerator(renderer);
+    const env = new RoomEnvironment();
+    this.scene.environment = pm.fromScene(env, 0.04).texture;
+    env.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    pm.dispose();
+  }
+
   begin(house, { extraNPC = null } = {}) {
     const kind = house.kind === 'yurt' ? 'yurt' : 'chalet';
     const room = this._room(kind);
