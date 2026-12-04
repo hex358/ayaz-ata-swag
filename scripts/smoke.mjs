@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PORT = 4179;
+const PORT = +(process.env.SMOKE_PORT || 4179);
 const BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = 'docs/shots';
 mkdirSync(SHOTS, { recursive: true });
