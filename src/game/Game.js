@@ -8,6 +8,7 @@ import { FX } from '../world/FX.js';
 import { SkiTracks } from '../world/SkiTracks.js';
 import { PAL } from '../world/palette.js';
 import * as M from '../world/models.js';
+import { createAyazAta } from '../world/characters.js';
 import { Player } from './Player.js';
 import { CameraRig } from './CameraRig.js';
 import { Combo } from './Combo.js';
@@ -58,7 +59,7 @@ export class Game {
     this.world = new World(scene, this.track, this.level, { t });
     this.fx = new FX(scene);
     this.tracks = new SkiTracks(scene);
-    this.rig = M.createAyazAta();
+    this.rig = createAyazAta();
     this.rig.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(this.rig.group);
     this.player = new Player(this.track, this.rig);

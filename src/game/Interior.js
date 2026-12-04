@@ -1,6 +1,7 @@
 // Inside a house: a warm dollhouse room, the host, a gift hand-over, two lines of talk.
 import * as THREE from 'three';
 import * as M from '../world/models.js';
+import { createAyazAta, createNPC } from '../world/characters.js';
 import { Particles } from '../world/FX.js';
 import { PAL } from '../world/palette.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -14,7 +15,7 @@ export class Interior {
     const key = new THREE.DirectionalLight(0xffd7a8, 1.6); key.position.set(3, 6, 5); this.scene.add(key);
     this.scene.environmentIntensity = 0.5;
     this.rooms = {};
-    this.guest = M.createAyazAta();
+    this.guest = createAyazAta();
     this.scene.add(this.guest.group);
     this.gift = M.createGift('red');
     this.scene.add(this.gift);
@@ -51,7 +52,7 @@ export class Interior {
     this.room = room;
     const A = room.anchors;
     if (this.npc) this.scene.remove(this.npc.group);
-    this.npc = M.createNPC(house.npc);
+    this.npc = createNPC(house.npc);
     this.npc.group.position.copy(A.npc);
     this.npc.group.lookAt(A.guest.x, A.npc.y, A.guest.z);
     this.npc.group.rotateY(Math.PI); // models face -Z
