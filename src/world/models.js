@@ -709,6 +709,11 @@ const NPC_KINDS = {
     add(body, cyl(0.246, 0.249, 0.045, 8, true), silver, [0, 0.05, 0]);
     add(body, cyl(0.226, 0.229, 0.045, 8, true), silver, [0, 0.2, 0]);
     for (const a of c.arms) add(a, cyl(0.07, 0.072, 0.04, 6, true), silver, [0, -0.2, 0]);
+    // «Шахтёр» Karaganda scarf: orange, black, white
+    const blk = mat(PAL.pole), org = mat(PAL.tangerine), wht = mat(PAL.fur);
+    add(body, torus(0.17, 0.06, 3, 9), blk, [0, c.topY - 0.02, 0], [HALF_PI, 0, 0]);
+    for (let i = 0; i < 4; i++) add(body, box(0.09, 0.06, 0.05), [blk, wht, blk, org][i], [0.08, c.topY - 0.08 - i * 0.06, -0.215], [0.1, 0, 0.15]);
+    add(body, box(0.095, 0.03, 0.055), org, [0.072, c.topY - 0.33, -0.225], [0.1, 0, 0.15]);
   },
   akshakar(c) {
     const { head, body, R } = c;
