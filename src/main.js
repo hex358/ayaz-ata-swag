@@ -7,6 +7,7 @@ import { Input } from './game/Input.js';
 import { UI } from './ui/UI.js';
 import { Interior } from './game/Interior.js';
 import { Game, MODES } from './game/Game.js';
+import { getMap, MAPS } from './world/maps.js';
 import { t, setLang, setTouchMode, onLang } from './ui/i18n.js';
 
 const params = new URLSearchParams(location.search);
@@ -23,6 +24,8 @@ class App {
     this.records = JSON.parse(localStorage.getItem('aa_records') || '{}');
     this.mode = params.get('mode') || localStorage.getItem('aa_mode') || 'story';
     if (!MODES[this.mode]) this.mode = 'story';
+    this.mapId = params.get('map') || localStorage.getItem('aa_map') || 'shymbulak';
+    if (!MAPS[this.mapId]) this.mapId = 'shymbulak';
     this.userTrack = localStorage.getItem('aa_track') || null;
     this.state = 'title';
     this.dlg = null;
@@ -30,6 +33,7 @@ class App {
     this.ui = new UI(document.getElementById('ui'), {
       onPlay: (m) => this.play(m),
       onMode: (m) => this.setMode(m),
+      onMap: (id) => { if (id === this.mapId) return; this.mapId = id; localStorage.setItem('aa_map', id); this.ui.setRecords(this._recs()); this._rebuild(); },
       onMusic: (d) => this.cycleMusic(d),
       onLang: (l) => setLang(l),
       onPixels: () => { const m = this.pipeline.pixelMode === 'pixel' ? 'real' : 'pixel'; this.pipeline.setPixelMode(m); this.ui.setPixels(m); },
@@ -49,9 +53,10 @@ class App {
       hover: () => this.audio.ready && this.audio.sfx('uiHover'),
     });
     this.ui.mode = this.mode;
+    this.ui.map = this.mapId;
     this.ui.setTouch(this.input.isTouch);
     this.ui.setPixels(this.pipeline.pixelMode);
-    this.ui.setRecords(this.records);
+    this.ui.setRecords(this._recs());
     this.ui.applyLang();
     onLang(() => { this.ui.applyLang(); this._rebuild(); });
     this._trackLabel();
@@ -79,9 +84,18 @@ class App {
 
   _rebuild() {
     if (this.game) this.game.dispose();
-    this.game = new Game(this, this.mode);
+    this.game = new Game(this, this.mode, this.mapId);
     this.pipeline.setView(this.game.scene, this.game.camera);
     if (this.audio.ready) { this.audio.setAmbience('mountain'); this.audio.duck(false); }
+  }
+
+  _modeMusic() { return this.mode === 'story' ? getMap(this.mapId).music : MODES[this.mode].music; }
+
+  /** records of the selected map (story/three/free) */
+  _recs() {
+    const out = {};
+    for (const m of ['story', 'three', 'free']) out[m] = this.records[this.mapId + ':' + m] || (this.mapId === 'shymbulak' ? this.records[m] : null) || [];
+    return out;
   }
 
   setMode(m) {
@@ -96,13 +110,13 @@ class App {
     if (m && m !== this.mode) this.setMode(m);
     this.ui.showTitle(false);
     this.state = 'play';
-    if (this.audio.ready && !this.userTrack) this.audio.playTrack(MODES[this.mode].music);
+    if (this.audio.ready && !this.userTrack) this.audio.playTrack(this._modeMusic());
     this._trackLabel();
     this.game.camRig.clearCinematic();
     this.game.start();
     this.input.clearPressed();
     const dbg = params.get('debug') || '';
-    if (dbg.includes('finish') && this.mode === 'story') { this.game.player.reset(4780, 18); this.game.camRig.snap(this.game.player); }
+    if (dbg.includes('finish') && this.mode === 'story') { this.game.player.reset(this.game.finishS - 220, 18); this.game.camRig.snap(this.game.player); }
     if (dbg === 'short') this.game.timeLeft = Math.min(this.game.timeLeft, 8);
     if (dbg.includes('house') && this.mode === 'story') { this.game.player.reset(560, 18); this.game.camRig.snap(this.game.player); }
     if (params.get('at')) { this.game.player.reset(+params.get('at'), 16); this.game.camRig.snap(this.game.player); }
@@ -167,14 +181,15 @@ class App {
   showResult(r) {
     this.state = 'result';
     this.ui.show('hud', false);
-    const list = (this.records[r.mode] || []).slice();
+    const rk = this.mapId + ':' + r.mode;
+    const list = (this.records[rk] || []).slice();
     const top = list.length ? list[0].score : 0;
     const isRec = r.score > 0 && r.score > top;
     list.push({ score: r.score, date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) });
     list.sort((a, b) => b.score - a.score);
-    this.records[r.mode] = list.slice(0, 5);
+    this.records[rk] = list.slice(0, 5);
     localStorage.setItem('aa_records', JSON.stringify(this.records));
-    this.ui.setRecords(this.records);
+    this.ui.setRecords(this._recs());
     this.ui.showResult({ ...r, record: isRec });
     if (isRec && this.audio.ready) this.audio.sfx('questDone');
   }

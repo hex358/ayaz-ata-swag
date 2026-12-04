@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Track, clamp } from '../world/Track.js';
 import { Level, STORY } from '../world/Level.js';
+import { getMap } from '../world/maps.js';
 import { World } from '../world/World.js';
 import { Sky } from '../world/Sky.js';
 import { FX } from '../world/FX.js';
@@ -30,14 +31,17 @@ export const MODES = {
 };
 
 export class Game {
-  constructor(app, mode) {
+  constructor(app, mode, mapId = 'shymbulak') {
     this.app = app;
     this.mode = mode;
+    this.map = getMap(mapId);
     const cfg = MODES[mode];
     this.cfg = cfg;
-    const seed = mode === 'free' ? 33 + Math.floor(Math.random() * 9999) : cfg.seed;
-    this.track = new Track({ seed, finishS: mode === 'story' ? STORY.finishS : Infinity });
-    this.level = new Level(this.track, mode);
+    const seed = mode === 'free' ? 33 + Math.floor(Math.random() * 9999) : this.map.id === 'shymbulak' ? cfg.seed : cfg.seed + this.map.seed * 101;
+    this.storyTime = this.map.time || STORY_TIME;
+    this.finishS = this.map.length;
+    this.track = new Track({ seed, finishS: mode === 'story' ? this.finishS : Infinity, terrain: this.map.terrain });
+    this.level = new Level(this.track, mode, this.map);
 
     const scene = (this.scene = new THREE.Scene());
     this.fog = new THREE.FogExp2(0x9a93a6, 0.0042);
@@ -54,8 +58,8 @@ export class Game {
     this.sun.shadow.radius = 3;
     scene.environmentIntensity = 0.45;
     scene.add(this.sun, this.sun.target);
-    this.sky = new Sky(scene);
-    this.world = new World(scene, this.track, this.level, { t });
+    this.sky = new Sky(scene, this.map);
+    this.world = new World(scene, this.track, this.level, { t, map: this.map });
     this.fx = new FX(scene);
     this.tracks = new SkiTracks(scene);
     this.rig = M.createAyazAta();
@@ -73,7 +77,7 @@ export class Game {
     this.tChain = 0; this.tChainT = 0;
     this.delivered = 0;
     this.elapsed = 0;
-    this.timeLeft = mode === 'story' ? STORY_TIME : mode === 'three' ? THREE_TIME : Infinity;
+    this.timeLeft = mode === 'story' ? this.storyTime : mode === 'three' ? THREE_TIME : Infinity;
     this.items = { puppy: false, carrot: false };
     this.radioDone = new Set();
     const firstTime = !localStorage.getItem('aa_tips_seen');
@@ -113,7 +117,7 @@ export class Game {
     P.vel.set(Math.sin(P.yaw) * 11, 0, -Math.cos(P.yaw) * 11);
     P.boost(0.6);
     this.ui.showHUD(this.mode);
-    this.ui.setGifts(0, STORY.houses.length);
+    this.ui.setGifts(0, this.level.houses.length);
     this.ui.setScore(0);
     this.audio.sfx('go');
     this.ui.toast(t('go'), 'gold');
@@ -160,7 +164,7 @@ export class Game {
 
     this.world.update(dt, P.s, P.pos);
     this.camRig.update(dt, P);
-    const progress = this.mode === 'story' ? clamp(P.s / STORY.finishS, 0, 1) : clamp(P.s / 8000, 0, 1);
+    const progress = this.mode === 'story' ? clamp(P.s / this.finishS, 0, 1) : clamp(P.s / 8000, 0, 1);
     this.sky.update(dt, this.camera, progress);
     // key light (sun at dusk, moon at night) follows the rider for crisp shadows
     this.sun.position.copy(P.pos).addScaledVector(this.sky.lightDir, 70);
@@ -191,7 +195,7 @@ export class Game {
       if (this.timeLeft <= 0) { this.timeLeft = 0; this._timeUp(); return; }
     }
     if (this.mode === 'story') {
-      const k = 1 - this.timeLeft / STORY_TIME;
+      const k = 1 - this.timeLeft / this.storyTime;
       this.night = this.cfg.night0 + (this.cfg.night1 - this.cfg.night0) * k;
       this._applyNight(this.night);
     }
@@ -227,18 +231,18 @@ export class Game {
       if (!h.done && !h.missed && P.s > h.s + 45) { h.missed = true; if (this.mode === 'story') this._radio('radio_missed'); }
     }
     // story finish
-    if (this.mode === 'story' && P.s >= STORY.finishS - 20 && !this.finished) this._reachFinish();
+    if (this.mode === 'story' && P.s >= this.finishS - 20 && !this.finished) this._reachFinish();
     this._hud(dt);
   }
 
   _hud(dt) {
     if (this.mode === 'story') {
       const left = Math.max(0, this.timeLeft);
-      const sec = Math.floor(STORY_TIME - left);
-      const total = 23 * 3600 + 53 * 60 + sec;
+      const sec = Math.floor(this.storyTime - left);
+      const total = 24 * 3600 - this.storyTime + sec;
       const hh = Math.floor(total / 3600) % 24, mm = Math.floor(total / 60) % 60, ss = total % 60;
       this.ui.setClock(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, left < 60);
-      this.ui.setGifts(this.delivered, STORY.houses.length);
+      this.ui.setGifts(this.delivered, this.level.houses.length);
     } else if (this.mode === 'three') {
       const left = Math.max(0, Math.ceil(this.timeLeft));
       this.ui.setClock(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, left <= 20);
@@ -512,7 +516,7 @@ export class Game {
     this.finishT = 0;
     // glide in and stop right in front of the crowd at the rink
     const sp = this.player.speed;
-    this.player.frozenDecel = clamp((sp * sp) / (2 * (STORY.finishS + 26 - this.player.s)), 1.2, 9);
+    this.player.frozenDecel = clamp((sp * sp) / (2 * (this.finishS + 26 - this.player.s)), 1.2, 9);
     this._settleRider();
     this._bankCombo(true);
     this.audio.sfx('checkpoint');
@@ -637,12 +641,12 @@ export class Game {
       const late = !!this.late;
       const stars = late ? 0 : this.delivered >= 5 ? 3 : this.delivered >= 3 ? 2 : 1;
       const stats = [
-        [t('stat_gifts'), `${this.delivered} ${t('of')} ${STORY.houses.length}`],
+        [t('stat_gifts'), `${this.delivered} ${t('of')} ${this.level.houses.length}`],
         [t('stat_tangerines'), String(this.tangerines)],
         [t('stat_best'), best],
         [t('stat_score'), Math.round(this.score).toLocaleString('ru-RU')],
       ];
-      if (!late) stats.push([t('stat_time'), fmtT(STORY_TIME - (this.timeAtFinish ?? 0))]);
+      if (!late) stats.push([t('stat_time'), fmtT(this.storyTime - (this.timeAtFinish ?? 0))]);
       if (this.items.puppy && !late) stats.push([t('stat_puppy'), '✓']);
       return { mode: 'story', score: Math.round(this.score), title: late ? t('result_late') : t('result_win'), sub: late ? t('result_late_d') : t('midnight'), stars, stats };
     }

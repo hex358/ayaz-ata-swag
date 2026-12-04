@@ -5,7 +5,8 @@ import { PAL, mat, glow } from './palette.js';
 import * as M from './models.js';
 import { SEG } from './Level.js';
 import { mulberry32, clamp, smooth, vnoise } from './Track.js';
-import { spruceParts, createRealSpruce, SPRUCE_H } from './Trees.js';
+import { spruceParts, createRealSpruce, SPRUCE_H, treeParts, createTree } from './Trees.js';
+import { MAPS } from './maps.js';
 
 const CHUNK = 60;
 const AHEAD = 460;
@@ -34,6 +35,44 @@ function beamTexture() {
   gr.addColorStop(0, 'rgba(255,205,120,0.55)'); gr.addColorStop(0.4, 'rgba(255,190,100,0.18)'); gr.addColorStop(1, 'rgba(255,180,90,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** A mine headframe (копёр): two slanted steel legs, a sheave wheel, a red star, the shaft house. */
+function makeHeadframe() {
+  const g = new THREE.Group();
+  const steel = mat(PAL.rockDark), brick = mat(PAL.roofRed), red = glow(PAL.garlandA, 3);
+  const leg = new THREE.CylinderGeometry(0.35, 0.5, 26, 6); leg.translate(0, 13, 0);
+  for (const sx of [-1, 1]) {
+    const l = new THREE.Mesh(leg, steel); l.position.set(sx * 3.5, 0, 0); l.rotation.z = sx * 0.12; g.add(l);
+    const b = new THREE.Mesh(leg, steel); b.position.set(sx * 2.2, 0, 7); b.rotation.x = -0.45; b.rotation.z = sx * 0.08; b.scale.y = 0.9; g.add(b);
+  }
+  for (let y = 5; y < 25; y += 5) { const r = new THREE.Mesh(new THREE.BoxGeometry(7.5 - y * 0.12, 0.3, 0.3), steel); r.position.y = y; g.add(r); }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(5, 1.4, 3), steel); top.position.y = 25.5; g.add(top);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.18, 6, 18), steel); wheel.position.set(0, 27.5, 0.6); g.add(wheel);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), red); star.scale.set(1, 1, 0.3); star.position.set(0, 31, 0.6); g.add(star);
+  const house = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 10), brick); house.position.set(0, 4, -4); g.add(house);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.6, 10.6), mat(PAL.snow)); roof.position.set(0, 8.3, -4); g.add(roof);
+  for (let i = -1; i <= 1; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 0.1), glow(PAL.windowGlow, 2)); w.position.set(i * 3.4, 4.5, 1.05); g.add(w); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+/** Okzhetpes-like granite stack: rounded boulders piled high (Burabay). */
+function makeRockStack(h = 40, seed = 3) {
+  const rnd = mulberry32(seed);
+  const g = new THREE.Group();
+  const rock = mat(0x8c8277), snow = mat(PAL.snow);
+  let y = 0;
+  for (let i = 0; i < 6; i++) {
+    const r = (h / 5) * (1.1 - i * 0.12) * (0.8 + rnd() * 0.3);
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), rock);
+    b.scale.set(1.2, 0.75, 1.0); b.position.set((rnd() - 0.5) * r * 0.5, y + r * 0.6, (rnd() - 0.5) * r * 0.5); b.rotation.y = rnd() * 6;
+    g.add(b);
+    const cap = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.75, 1), snow); cap.scale.set(1.25, 0.22, 1.05); cap.position.copy(b.position).add(new THREE.Vector3(0, r * 0.55, 0)); g.add(cap);
+    y += r * 1.05;
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
 }
 
 function makeMarmot() {
@@ -91,8 +130,10 @@ function makeSnowMaterial() {
 }
 
 export class World {
-  constructor(scene, track, level, { t = (k) => k, quality = 1 } = {}) {
+  constructor(scene, track, level, { t = (k) => k, quality = 1, map = MAPS.shymbulak } = {}) {
     this.scene = scene; this.track = track; this.level = level; this.t = t;
+    this.map = map;
+    this.treeKind = map.trees.kind;
     this.quality = quality;
     this.root = new THREE.Group(); scene.add(this.root);
     this.chunks = new Map();
@@ -110,13 +151,13 @@ export class World {
     this.treeSets = [];   // near LOD, 3 variants
     this.farSets = [];    // far LOD, 3 variants
     for (let v = 0; v < 3; v++) {
-      this.treeSets.push(spruceParts(v).map(({ geometry, material }) => {
+      this.treeSets.push(treeParts(this.treeKind, v).map(({ geometry, material }) => {
         const im = new THREE.InstancedMesh(geometry, material, 700);
         im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
         this.root.add(im);
         return im;
       }));
-      this.farSets.push(M.spruceInstanceParts(v).map(({ geometry, material }) => {
+      this.farSets.push((this.treeKind === 'spruce' ? M.spruceInstanceParts(v) : treeParts(this.treeKind, v)).map(({ geometry, material }) => {
         const im = new THREE.InstancedMesh(geometry, material, TREE_CAP);
         im.count = 0; im.castShadow = false; im.frustumCulled = false;
         this.root.add(im);
@@ -203,7 +244,7 @@ export class World {
     const rnd = mulberry32(tr.seed * 131 + ci * 7907);
     const s0 = ci * CHUNK;
     const trees = [], rocks = [], colliders = [];
-    const N = Math.round(78 * this.quality);
+    const N = Math.round(78 * this.quality * (this.map.trees.density ?? 1));
     for (let i = 0; i < N; i++) {
       const s = s0 + rnd() * CHUNK;
       const side = rnd() < 0.5 ? -1 : 1;
@@ -249,7 +290,7 @@ export class World {
         } else {
           const idx = far[t.v]++;
           if (idx >= TREE_CAP) continue;
-          _s.setScalar(t.sc);
+          _s.setScalar(this.treeKind === 'spruce' ? t.sc : (t.sc * 8) / SPRUCE_H);
           _m4.compose(_v.set(t.x, t.y, t.z), _q, _s);
           for (const im of this.farSets[t.v]) im.setMatrixAt(idx, _m4);
         }
@@ -370,6 +411,19 @@ export class World {
       const e = this._spawn({ type: 'lantern', s, u });
       if (e) { list.push(e); this.entities.push(e); }
     }
+    // Karaganda: mine headframes stand beside the run
+    if (this.map.headframes && i % 4 === 2) {
+      const sH = i * SEG + 50;
+      const side = (i / 4) % 2 ? 1 : -1;
+      const [wl, wr] = tr.halfWidths(sH);
+      const u = side > 0 ? wr + 22 : -(wl + 22);
+      const hx = tr.cx(sH) + u;
+      const hf = makeHeadframe();
+      hf.position.set(hx, tr.terrainY(hx, sH) - 0.5, -sH); hf.rotation.y = side > 0 ? -0.5 : 0.5;
+      this.root.add(hf);
+      const e = { type: 'deco', s: sH, x: hx, y: 0, z: -sH, alive: true, r: 0, obj: hf, extra: [], dispose: () => hf.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }) };
+      list.push(e); this.entities.push(e);
+    }
     // festive garlands strung across the piste every other segment
     if (i % 2 === 1 && i > 0) {
       const sG = i * SEG + 70;
@@ -429,7 +483,7 @@ export class World {
         break;
       }
       case 'tree': {
-        o = createRealSpruce(it.h || 8, Math.floor(Math.random() * 3));
+        o = createTree(this.treeKind, it.h || 8, Math.floor(Math.random() * 3));
         o.rotation.y = Math.random() * 6.28;
         e.y = gy - 0.2; e.r = 1.0 + (it.h || 8) * 0.03; e.solid = true; e.top = gy + (it.h || 8);
         break;
@@ -672,11 +726,35 @@ export class World {
       b.visible = false;
       g.add(b); lights.push(b);
     }
+    const kind = it.kind || 'medeu';
+    if (kind === 'lake') {
+      // Burabay: a wide frozen lake, Okzhetpes and Zhumbaktas rising from the ice, pines around
+      rink.scale.set(4.5, 3.2, 1);
+      const okz = makeRockStack(44, 7); okz.position.set(-38, ly(-38, -95), -95); g.add(okz);
+      const zhb = makeRockStack(16, 11); zhb.position.set(26, 0.1, -48); g.add(zhb);
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2, rr = 78 + (i % 3) * 9;
+        const tx = Math.cos(a) * rr * 1.3, tz = Math.sin(a) * rr - 30;
+        if (tz > 10) continue;
+        const tr2 = createTree('pine', 13 + (i % 4) * 2, i % 3); tr2.position.set(tx, ly(tx, tz), tz); g.add(tr2);
+      }
+    } else if (kind === 'park') {
+      // Karaganda: the park rink, a headframe with its red star, the Miners' Glory stele
+      const hf = makeHeadframe(); hf.position.set(34, ly(34, -70), -70); hf.rotation.y = -0.4; g.add(hf);
+      const stele = new THREE.Group();
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 3), mat(PAL.stone)); ped.position.y = 2; stele.add(ped);
+      const fig = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 5, 8), mat(0x6b5a3a, { metalness: 0.6, roughness: 0.4 })); fig.position.y = 6.5; stele.add(fig);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), mat(0x6b5a3a, { metalness: 0.6, roughness: 0.4 })); head.position.y = 9.4; stele.add(head);
+      const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.4, 0.3), mat(0x6b5a3a, { metalness: 0.6, roughness: 0.4 })); lampArm.position.set(0.9, 9.6, 0); lampArm.rotation.z = -0.5; stele.add(lampArm);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), glow(PAL.windowGlow, 4)); lamp.position.set(1.5, 10.7, 0); stele.add(lamp);
+      stele.position.set(-30, ly(-30, -40), -40); g.add(stele);
+      const sign = M.createSign(this.t('sign_karaganda').split('\n'), { arrow: null }); sign.scale.setScalar(1.6); sign.position.set(16, ly(16, 22), 22); g.add(sign);
+    }
     // eight floodlight masts like the real Medeu
     const mastGeo = new THREE.CylinderGeometry(0.25, 0.4, 22, 6); mastGeo.translate(0, 11, 0);
     const headGeo = new THREE.BoxGeometry(2.4, 1.2, 0.6);
     this.ownGeos.push(mastGeo, headGeo);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < (kind === 'lake' ? 0 : 8); i++) {
       const a = (i / 8) * Math.PI * 2 + 0.2;
       const mx = Math.cos(a) * 36, mz = Math.sin(a) * 24;
       const my = ly(mx, mz);
@@ -685,11 +763,13 @@ export class World {
       lights.push(head);
     }
     // repairs: orange fences with a sign (the rink is closed until 2027 — but not tonight)
-    for (const [fx, fz, ry] of [[-34, 22, 0.3], [34, 22, -0.3]]) {
+    if (kind === 'medeu') for (const [fx, fz, ry] of [[-34, 22, 0.3], [34, 22, -0.3]]) {
       const f = M.createFence(10); f.position.set(fx, 0, fz); f.rotation.y = ry; g.add(f);
     }
-    const works = M.createSign(this.t('sign_medeu_works').split('\n'), { arrow: null });
-    works.position.set(-24, 0, 26); works.rotation.y = 0.4; g.add(works);
+    if (kind === 'medeu') {
+      const works = M.createSign(this.t('sign_medeu_works').split('\n'), { arrow: null });
+      works.position.set(-24, 0, 26); works.rotation.y = 0.4; g.add(works);
+    }
     const tree = M.createNewYearTree(16);
     tree.position.set(0, ly(0, -24), -24);
     g.add(tree);
@@ -732,7 +812,7 @@ export class World {
       const mesh = this._buildTerrain(c);
       this.root.add(mesh);
       const f = c >= -3 ? this._buildForest(c) : { trees: [], rocks: [], colliders: [] };
-      const gondola = c >= 0 ? this._buildGondola(c) : null;
+      const gondola = c >= 0 && this.map.gondola ? this._buildGondola(c) : null;
       if (gondola) this.root.add(gondola);
       this.chunks.set(c, { c, mesh, gondola, ...f });
       changed = true;
@@ -780,6 +860,7 @@ export class World {
     // gondola cabins glide along the line
     const base = Math.floor((sPlayer - 120) / 60) * 60;
     for (let i = 0; i < this.cabins.length; i++) {
+      if (!this.map.gondola) { this.cabins[i].visible = false; continue; }
       const c = this.cabins[i];
       const dir = i % 2 ? 1 : -1;
       const sC = base + i * 60 + ((t * 5 * dir) % 60 + 60) % 60;
@@ -832,6 +913,7 @@ export class World {
       if (ch.gondola) ch.gondola.traverse((o) => { if (o.isLineSegments) o.geometry.dispose(); });
     }
     for (const e of this.entities) if (e.dispose) e.dispose();
+    if (this.medeu) this.medeu.obj.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
     for (const set of this.treeSets) for (const im of set) im.dispose();
     for (const set of this.farSets) for (const im of set) im.dispose();
     for (const im of this.rockSet) im.dispose();

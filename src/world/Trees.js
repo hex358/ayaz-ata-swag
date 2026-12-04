@@ -114,6 +114,106 @@ export function spruceParts(variant = 0) {
 
 export const SPRUCE_H = H;
 
+// ---------------------------------------------------------------- Scots pine (Burabay)
+function vcol(g, c) { const a = []; for (let i = 0; i < g.attributes.position.count; i++) a.push(c.r, c.g, c.b); g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); return g; }
+function strip(g) { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.normal) g.deleteAttribute('normal'); return g; }
+
+function buildPine(seed) {
+  const rnd = mulberry32(seed);
+  const bark = new THREE.Color(0x7a4a2e), barkTop = new THREE.Color(0xc0703f);
+  const needle = new THREE.Color(0x1e3b2a), needleL = new THREE.Color(0x2f5a3c);
+  const trunkParts = [], crown = [], snow = [];
+  // tall straight trunk, orange-brown higher up like a real Scots pine
+  const tr = new THREE.CylinderGeometry(0.14, 0.32, H * 0.82, 7, 4); tr.translate(0, H * 0.41, 0);
+  const cols = []; const p = tr.attributes.position;
+  for (let i = 0; i < p.count; i++) { const k = p.getY(i) / (H * 0.82); const c = bark.clone().lerp(barkTop, Math.min(1, k * 1.3)); cols.push(c.r, c.g, c.b); }
+  tr.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  trunkParts.push(strip(tr));
+  // umbrella-like crown: flattened needle clumps on short branches in the top third
+  const clumps = 7 + Math.floor(rnd() * 3);
+  for (let i = 0; i < clumps; i++) {
+    const y = H * (0.62 + rnd() * 0.36);
+    const a = rnd() * Math.PI * 2, r = (1 - (y / H - 0.62) / 0.4) * 2.2 * (0.5 + rnd() * 0.6);
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    const br = new THREE.CylinderGeometry(0.05, 0.08, r + 0.2, 4); br.rotateZ(Math.PI / 2); br.rotateY(-a); br.translate(cx / 2, y - 0.2, cz / 2);
+    trunkParts.push(strip(vcol(br, barkTop)));
+    const cl = new THREE.IcosahedronGeometry(1.0 + rnd() * 0.6, 1); cl.scale(1.15, 0.7, 1.15); cl.translate(cx, y, cz);
+    // jitter the clump so it reads as needles, not a pebble
+    { const pp = cl.attributes.position; for (let q = 0; q < pp.count; q++) { pp.setXYZ(q, pp.getX(q) + (rnd() - 0.5) * 0.35, pp.getY(q) + (rnd() - 0.5) * 0.25, pp.getZ(q) + (rnd() - 0.5) * 0.35); } }
+    crown.push(strip(vcol(cl, needle.clone().lerp(needleL, rnd() * 0.6))));
+    const sc = new THREE.IcosahedronGeometry(0.8 + rnd() * 0.45, 0); sc.scale(1.1, 0.25, 1.1); sc.translate(cx, y + 0.5, cz);
+    snow.push(strip(sc));
+  }
+  const gC = mergeGeometries(crown); gC.computeVertexNormals();
+  const gT = mergeGeometries(trunkParts); gT.computeVertexNormals();
+  const gS = mergeGeometries(snow); gS.computeVertexNormals();
+  return { needles: gC, snow: gS, trunk: gT };
+}
+
+// ---------------------------------------------------------------- winter birch (Karaganda steppe)
+function buildBirch(seed) {
+  const rnd = mulberry32(seed);
+  const white = new THREE.Color(0xe9e6df), dark = new THREE.Color(0x2a2a2a), twig = new THREE.Color(0x6b4a3a);
+  const parts = [], snow = [];
+  const tr = new THREE.CylinderGeometry(0.1, 0.2, H * 0.75, 7, 10); tr.translate(0, H * 0.375, 0);
+  const cols = []; const p = tr.attributes.position;
+  for (let i = 0; i < p.count; i++) { const mark = rnd() < 0.18; const c = mark ? dark : white; cols.push(c.r, c.g, c.b); }
+  tr.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  parts.push(strip(tr));
+  for (let i = 0; i < 14; i++) {
+    const y = H * (0.35 + rnd() * 0.5), a = rnd() * Math.PI * 2, len = 1.2 + rnd() * 2.2;
+    const br = new THREE.CylinderGeometry(0.02, 0.05, len, 4); br.translate(0, len / 2, 0);
+    br.rotateZ(-(0.5 + rnd() * 0.6)); br.rotateY(a); br.translate(0, y, 0);
+    parts.push(strip(vcol(br, twig)));
+    if (rnd() < 0.5) { const sc = new THREE.IcosahedronGeometry(0.18, 0); sc.scale(1.6, 0.4, 1.6); const tip = new THREE.Vector3(0, len * 0.7, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), -(0.5)).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); sc.translate(tip.x, y + tip.y, tip.z); snow.push(strip(sc)); }
+  }
+  // a wispy dark crown of fine twigs
+  const crown = new THREE.IcosahedronGeometry(1.6, 1); crown.scale(1, 1.3, 1); crown.translate(0, H * 0.82, 0);
+  const gN = strip(vcol(crown, new THREE.Color(0x4a3a33)));
+  const gT = mergeGeometries(parts); gT.computeVertexNormals();
+  const gS = snow.length ? mergeGeometries(snow) : new THREE.BufferGeometry(); if (snow.length) gS.computeVertexNormals();
+  gN.computeVertexNormals();
+  return { needles: gN, snow: gS, trunk: gT };
+}
+
+let shared2 = null;
+function mats2() {
+  if (shared2) return shared2;
+  shared2 = {
+    crown: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }),
+    wisp: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false }),
+    snow: new THREE.MeshStandardMaterial({ color: PAL.snow, roughness: 0.95, metalness: 0, flatShading: true }),
+    bark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
+  };
+  return shared2;
+}
+
+/** instancing parts for any forest kind: 'spruce' | 'pine' | 'birch' */
+export function treeParts(kind = 'spruce', variant = 0) {
+  if (kind === 'spruce') return spruceParts(variant);
+  const key = kind + variant;
+  if (!cache.has(key)) {
+    const m = mats2();
+    const g = kind === 'pine' ? buildPine(2207 + variant * 613) : buildBirch(3307 + variant * 911);
+    cache.set(key, [
+      { geometry: g.needles, material: kind === 'pine' ? m.crown : m.wisp },
+      { geometry: g.snow, material: m.snow },
+      { geometry: g.trunk, material: m.bark },
+    ]);
+  }
+  return cache.get(key);
+}
+
+/** single tree of any kind (on-piste islands) */
+export function createTree(kind = 'spruce', height = 9, variant = 0) {
+  const g = new THREE.Group();
+  for (const { geometry, material } of treeParts(kind, variant)) {
+    const m = new THREE.Mesh(geometry, material); m.castShadow = true; g.add(m);
+  }
+  g.scale.setScalar(height / H);
+  return g;
+}
+
 /** A single spruce as a normal group (for the few trees standing on the piste). */
 export function createRealSpruce(height = 9, variant = 0) {
   const g = new THREE.Group();

@@ -30,7 +30,8 @@ function vnoise(x, y) {
 }
 
 export class Track {
-  constructor({ seed = 7, length = Infinity, finishS = Infinity, flatStart = 18 } = {}) {
+  constructor({ seed = 7, length = Infinity, finishS = Infinity, flatStart = 18, terrain = {} } = {}) {
+    this.T = { grade: 0.25, gradeVar: 0.06, width: 15, widthVar: 3, bankH: 11, bankK: 320, bankLin: 0.17, curve: 1, rough: 0.9, ...terrain };
     this.seed = seed;
     this.length = length;
     this.finishS = finishS;
@@ -47,13 +48,13 @@ export class Track {
   cx(s) {
     const [a, b, c] = this.ph;
     const tame = smooth(0, 220, s); // straight-ish start for the tutorial
-    return tame * (22 * Math.sin(s * 0.0042 + a) + 9 * Math.sin(s * 0.0105 + b) + 3.5 * Math.sin(s * 0.023 + c));
+    return tame * this.T.curve * (22 * Math.sin(s * 0.0042 + a) + 9 * Math.sin(s * 0.0105 + b) + 3.5 * Math.sin(s * 0.023 + c));
   }
   dcx(s) { return (this.cx(s + 0.5) - this.cx(s - 0.5)); }
 
   /** Downhill grade (drop per metre) — varies by section; flat at start and finish. */
   grade(s) {
-    let k = 0.25 + 0.06 * Math.sin(s * 0.0031 + this.ph[0]) + 0.03 * Math.sin(s * 0.0093 + 2.0);
+    let k = this.T.grade + this.T.gradeVar * Math.sin(s * 0.0031 + this.ph[0]) + this.T.gradeVar * 0.5 * Math.sin(s * 0.0093 + 2.0);
     k *= smooth(this.flatStart * 0.25, this.flatStart + 40, s) * 0.85 + 0.15;
     if (this.finishS < Infinity) { const f = smooth(this.finishS - 15, this.finishS + 45, s); k = k * (1 - f) + 0.01 * f; }
     return k;
@@ -77,7 +78,7 @@ export class Track {
     return this.H[i] * (1 - f) + this.H[i + 1] * f;
   }
 
-  halfWidthBase(s) { return 15 + 3 * Math.sin(s * 0.006 + this.ph[1]) + (s < 120 ? 6 : 0); }
+  halfWidthBase(s) { return this.T.width + this.T.widthVar * Math.sin(s * 0.006 + this.ph[1]) + (s < 120 ? 6 : 0); }
 
   /** left/right half widths including house pockets */
   halfWidths(s) {
@@ -108,11 +109,11 @@ export class Track {
     let e = 0;
     if (u > wr) e = u - wr; else if (u < -wl) e = -wl - u;
     if (e > 0) {
-      y += 11 * (1 - Math.exp(-(e * e) / 320)) + 0.17 * e;
+      y += this.T.bankH * (1 - Math.exp(-(e * e) / this.T.bankK)) + this.T.bankLin * e;
       y += (vnoise(x * 0.06, s * 0.06) - 0.5) * Math.min(e, 10) * 0.45;
     }
     // soft rolls on the piste (tiny, for life)
-    y += (vnoise(x * 0.045 + 31.7, s * 0.03) - 0.5) * 0.9;
+    y += (vnoise(x * 0.045 + 31.7, s * 0.03) - 0.5) * this.T.rough;
     const pads = this.pads;
     for (let k = 0; k < pads.length; k++) {
       const p = pads[k];

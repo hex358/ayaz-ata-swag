@@ -2,6 +2,7 @@
 // Story mode has a hand-written spine (tutorial, five houses, quests, Medeu finish);
 // everything between is generated in 100 m segments with rising difficulty.
 import { mulberry32, clamp } from './Track.js';
+import { MAPS } from './maps.js';
 
 export const SEG = 100;
 
@@ -25,25 +26,27 @@ const ENDLESS_HOUSES = [
 ];
 
 export class Level {
-  constructor(track, mode) {
+  constructor(track, mode, map = MAPS.shymbulak) {
     this.track = track;
+    this.map = map;
     this.mode = mode; // 'story' | 'free' | 'three'
     this.seed = track.seed;
     this.segments = new Map();
     this.houses = [];
     this.radio = []; // {s, key}
     this.genUpTo = -1;
-    this.finishS = mode === 'story' ? STORY.finishS : undefined;
+    this.finishS = mode === 'story' ? map.length : undefined;
     if (mode === 'story') this._story();
   }
 
   _story() {
     const t = this.track;
-    for (const h of STORY.houses) this._addHouse({ ...h });
+    const L = this.map.length, k = L / STORY.finishS; // the spine is authored for 5 km and scaled per map
+    for (const h of STORY.houses) this._addHouse({ ...h, s: Math.round(h.s * k) });
     this.radio.push({ s: 2, key: 'radio_start' });
-    this.radio.push({ s: 1500, key: 'radio_puppy' });
-    this.radio.push({ s: 2950, key: 'radio_carrot' });
-    this.radio.push({ s: 4600, key: 'radio_medeu' });
+    this.radio.push({ s: Math.round(1500 * k), key: 'radio_puppy' });
+    this.radio.push({ s: Math.round(2950 * k), key: 'radio_carrot' });
+    this.radio.push({ s: Math.round(4600 * k), key: 'radio_finish_' + this.map.id });
     this.fixed = [];
     const F = (o) => this.fixed.push(o);
     // start
@@ -61,17 +64,14 @@ export class Level {
     this._arc(F, 438, -2, 12);
     F({ type: 'sign', s: 540, u: 11, key: 'tut_house', arrow: 'right' });
     F({ type: 'ring', s: 760, u: 0 });
-    // checkpoint arches named after real Shymbulak runs
-    F({ type: 'gate', s: 1000, key: 'gate_talgar', cp: true });
-    F({ type: 'gate', s: 2050, key: 'gate_aziada', cp: true });
-    F({ type: 'gate', s: 3150, key: 'gate_pole', cp: true });
-    F({ type: 'gate', s: 3950, key: 'gate_elki', cp: true });
+    // checkpoint arches named after the real runs of this place
+    for (const [cs, key] of this.map.checkpoints) F({ type: 'gate', s: cs, key, cp: true });
     // quest items
-    F({ type: 'quest', item: 'puppy', s: 2120, u: 7 });
-    F({ type: 'quest', item: 'carrot', s: 3010, u: -5 });
+    F({ type: 'quest', item: 'puppy', s: Math.round(2120 * k), u: 7 });
+    F({ type: 'quest', item: 'carrot', s: Math.round(3010 * k), u: -5 });
     // finish
-    F({ type: 'gate', s: STORY.finishS - 20, key: 'gate_finish' });
-    F({ type: 'medeu', s: STORY.finishS + 45 });
+    F({ type: 'gate', s: L - 20, key: 'gate_finish_' + this.map.id });
+    F({ type: 'medeu', s: L + 45, kind: this.map.finish });
   }
 
   _arc(F, sLip, u, n) {
@@ -147,7 +147,7 @@ export class Level {
     }
     const story = this.mode === 'story';
     const tutorialEnd = story ? 620 : 140;
-    const finishS = story ? STORY.finishS : Infinity;
+    const finishS = story ? this.map.length : Infinity;
     if (s0 >= tutorialEnd && s1 < finishS - 60) this._procedural(i, s0, items);
     this.segments.set(i, items);
     return items;

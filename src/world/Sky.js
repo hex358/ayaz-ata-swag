@@ -30,7 +30,7 @@ const RIDGE_VERT = /* glsl */`
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 const RIDGE_FRAG = /* glsl */`
-  uniform vec3 uLightDir, uLightCol, uAmb, uHaze; uniform float uHazeBase;
+  uniform vec3 uLightDir, uLightCol, uAmb, uHaze; uniform float uHazeBase, uForest;
   varying vec3 vN; varying float vH; varying vec3 vW;
   float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main(){
@@ -41,6 +41,9 @@ const RIDGE_FRAG = /* glsl */`
     vec3 rock = vec3(0.16, 0.17, 0.2);
     vec3 snowC = vec3(0.86, 0.9, 1.0);
     vec3 base = mix(rock, snowC, snow);
+    // pine-covered hills: dark green speckle where it is not too steep
+    float pines = uForest * smoothstep(0.5, 0.8, slope) * step(0.45, h(floor(vW.xz * 0.12)));
+    base = mix(base, vec3(0.05, 0.1, 0.08), pines * 0.8);
     float diff = max(dot(n, uLightDir), 0.0);
     vec3 col = base * (uLightCol * diff + uAmb * (0.55 + 0.45 * slope));
     float haze = clamp(uHazeBase + (1.0 - vH) * 0.55, 0.0, 0.92);
@@ -49,8 +52,11 @@ const RIDGE_FRAG = /* glsl */`
   }`;
 
 export class Sky {
-  constructor(scene) {
+  constructor(scene, map = { backdrop: 'alatau' }) {
     this.scene = scene;
+    this.backdrop = map.backdrop || 'alatau';
+    // open country: the low sun sits behind the rider so the view ahead glows pink-blue instead of blinding
+    this.sunAz = this.backdrop === 'alatau' ? SUN_AZ.clone() : new THREE.Vector3(-0.45, 0, 0.89).normalize();
     this.group = new THREE.Group();
     scene.add(this.group);
     this.night = 0; this.day = 0;
@@ -103,8 +109,19 @@ export class Sky {
 
     // --- mountain ranges
     this.ridgeMats = [];
-    this.far = this._range({ radius: 1650, depth: 520, height: 760, seed: 11, segs: 220, rows: 7, talgar: true });
-    this.near = this._range({ radius: 1080, depth: 320, height: 360, seed: 23, segs: 170, rows: 6 });
+    if (this.backdrop === 'kokshetau') {
+      // Burabay: low rounded granite hills of the Kokshetau upland, pine-dark
+      this.far = this._range({ radius: 1650, depth: 520, height: 240, seed: 51, segs: 220, rows: 7, round: true });
+      this.near = this._range({ radius: 1080, depth: 320, height: 150, seed: 52, segs: 170, rows: 6, round: true, forest: true });
+    } else if (this.backdrop === 'steppe') {
+      // Karaganda: flat steppe horizon, terrikons and mine headframes in the distance
+      this.far = this._range({ radius: 1650, depth: 520, height: 60, seed: 61, segs: 220, rows: 7, round: true });
+      this.near = this._range({ radius: 1080, depth: 320, height: 40, seed: 62, segs: 170, rows: 6, round: true });
+      this._terrikons();
+    } else {
+      this.far = this._range({ radius: 1650, depth: 520, height: 760, seed: 11, segs: 220, rows: 7, talgar: true });
+      this.near = this._range({ radius: 1080, depth: 320, height: 360, seed: 23, segs: 170, rows: 6 });
+    }
     this.near.renderOrder = -8;
 
     // --- Almaty city lights + the dark valley floor under them
@@ -144,13 +161,37 @@ export class Sky {
     this._compute();
   }
 
-  _range({ radius, depth, height, seed, segs, rows, talgar = false }) {
+  _terrikons() {
+    // a dozen spoil heaps (dark cones, snow on the windward side) with headframes between them
+    const rnd = mulberry32(1934);
+    const g = new THREE.Group();
+    const coneGeo = new THREE.ConeGeometry(1, 1, 7, 3);
+    for (let i = 0; i < 12; i++) {
+      const a = (rnd() - 0.5) * 2.6 + (rnd() < 0.3 ? Math.PI : 0);
+      const r = 800 + rnd() * 500;
+      const h = 110 + rnd() * 110;
+      const m = new THREE.Mesh(coneGeo, this._coneMat || (this._coneMat = new THREE.ShaderMaterial({
+        fog: false, depthWrite: false,
+        uniforms: { uHaze: { value: new THREE.Color(0.6, 0.6, 0.7) }, uLight: { value: new THREE.Vector3(0, 1, 0) } },
+        vertexShader: 'varying vec3 vN; varying float vY; void main(){ vN = normalize(mat3(modelMatrix) * normal); vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: 'uniform vec3 uHaze, uLight; varying vec3 vN; varying float vY; void main(){ float snow = smoothstep(0.1, 0.5, dot(vN, normalize(vec3(-0.3, 0.8, 0.5)))) * smoothstep(-0.45, 0.2, vY); vec3 base = mix(vec3(0.08, 0.08, 0.09), vec3(0.86, 0.9, 1.0), snow); float d = max(dot(vN, uLight), 0.0) * 0.7 + 0.35; vec3 c = base * d; gl_FragColor = vec4(mix(c, uHaze, 0.45 - vY * 0.3), 1.0); }',
+      })));
+      m.scale.set(h * 1.9, h, h * 1.9);
+      m.position.set(Math.sin(a) * r, -150 + h / 2, -Math.cos(a) * r);
+      m.renderOrder = -8;
+      g.add(m);
+    }
+    this.terrikons = g;
+    this.group.add(g);
+  }
+
+  _range({ radius, depth, height, seed, segs, rows, talgar = false, round = false, forest = false }) {
     const pos = [], idx = [];
     const ph = seed * 1.7;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       let crest = 0.45 + 0.55 * (0.5 + fbm(Math.cos(a) * 2.1 + ph, Math.sin(a) * 2.1 - ph));
-      crest = Math.pow(Math.max(0.05, crest), 1.6) * 1.35;
+      crest = round ? 0.55 + crest * 0.7 : Math.pow(Math.max(0.05, crest), 1.6) * 1.35;
       if (talgar) {
         const da = Math.atan2(Math.sin(a - (Math.PI + 0.22)), Math.cos(a - (Math.PI + 0.22)));
         crest += 1.25 * Math.exp(-(da * da) / 0.006); // Pik Talgar, 4979 m
@@ -160,8 +201,8 @@ export class Sky {
       for (let j = 0; j <= rows; j++) {
         const t = j / rows;
         const r = radius + t * depth;
-        const prof = Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), 0.75);
-        const detail = fbm(Math.cos(a) * 14 + t * 3 + ph, Math.sin(a) * 14 - t * 3) * 0.28;
+        const prof = Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), round ? 1.4 : 0.75);
+        const detail = fbm(Math.cos(a) * 14 + t * 3 + ph, Math.sin(a) * 14 - t * 3) * (round ? 0.12 : 0.28);
         const y = -300 + height * crest * Math.max(0, prof + detail * prof);
         pos.push(Math.sin(a) * r, y, -Math.cos(a) * r);
       }
@@ -180,6 +221,7 @@ export class Sky {
       uniforms: {
         uHeight: { value: height }, uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uLightCol: { value: new THREE.Color(1, 1, 1) },
         uAmb: { value: new THREE.Color(0.3, 0.35, 0.5) }, uHaze: { value: new THREE.Color(0.6, 0.6, 0.7) }, uHazeBase: { value: radius > 1500 ? 0.34 : 0.18 },
+        uForest: { value: forest ? 1 : 0 },
       },
     });
     this.ridgeMats.push(m);
@@ -193,7 +235,7 @@ export class Sky {
   _compute() {
     const nk = this.night, dk = this.day;
     const elev = dk ? 0.62 : lerp(0.05, -0.2, clamp01(nk * 1.15));
-    this.sunDir.copy(SUN_AZ).multiplyScalar(Math.cos(elev)).setY(Math.sin(elev)).normalize();
+    this.sunDir.copy(this.sunAz).multiplyScalar(Math.cos(elev)).setY(Math.sin(elev)).normalize();
     this.atmo.material.uniforms.sunPosition.value.copy(this.sunDir).multiplyScalar(450000);
     this.atmo.material.uniforms.turbidity.value = dk ? 2.5 : lerp(4.0, 2.5, nk);
     this.atmo.material.uniforms.rayleigh.value = dk ? 1.0 : lerp(1.3, 0.5, nk);
@@ -213,6 +255,7 @@ export class Sky {
       this.hemiIntensity = lerp(0.8, 0.75, dusk);
       this.fogColor.setRGB(lerp(0.07, 0.62, dusk), lerp(0.09, 0.52, dusk), lerp(0.17, 0.55, dusk));
     }
+    if (this._coneMat) { this._coneMat.uniforms.uHaze.value.copy(this.fogColor); this._coneMat.uniforms.uLight.value.copy(this.lightDir); }
     for (const m of this.ridgeMats) {
       m.uniforms.uLightDir.value.copy(this.lightDir);
       m.uniforms.uLightCol.value.copy(this.lightColor).multiplyScalar(dk ? 1.3 : lerp(0.45, 1.35, dusk));
@@ -268,6 +311,7 @@ export class Sky {
     const lift = -60 + progress * 120;
     this.far.position.y = lift;
     this.near.position.y = lift - 20;
+    if (this.terrikons) this.terrikons.position.y = lift;
     this.cityMat.opacity = (0.35 + 0.65 * Math.min(1, this.night * 0.8 + progress * 0.6)) * (1 - this.day);
     this.city.position.y = 80 - progress * 140;
     this.valley.position.y = -333 + this.city.position.y;

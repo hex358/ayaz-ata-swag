@@ -27,6 +27,7 @@ export class UI {
           <p class="kicker" data-t="subtitle"></p>
           <h1><span data-t="title"></span></h1>
         </div>
+        <div class="maps" role="radiogroup"></div>
         <div class="modes" role="radiogroup"></div>
         <button class="btn primary big" id="play"><span data-t="play"></span></button>
         <div class="title-row">
@@ -118,11 +119,23 @@ export class UI {
     L.innerHTML = langs().map((l) => `<button class="${l === getLang() ? 'on' : ''}" data-l="${l}" aria-pressed="${l === getLang()}">${LANG_LABEL[l]}</button>`).join('');
     for (const b of L.querySelectorAll('button')) b.addEventListener('click', (e) => { e.stopPropagation(); this.h.click?.(); this.h.onLang(b.dataset.l); });
     this._modes();
+    this._maps();
     this.$('controls').textContent = t(this.touch ? 'controls_touch' : 'controls_kb');
     this.setPixels(this.pixels);
     this.setTod(this.tod || localStorage.getItem('aa_tod') || 'evening');
     if (this.trackTitle) this.setTrack(this.trackTitle);
     if (this.recordsData) this.setRecords(this.recordsData);
+  }
+
+  _maps() {
+    const box = this.$('title').querySelector('.maps');
+    const ids = ['shymbulak', 'burabay', 'karaganda'];
+    this.map = this.map || 'shymbulak';
+    box.innerHTML = `<div class="seg pill ui-hit">${ids.map((m) => `<button class="${m === this.map ? 'on' : ''}" role="radio" aria-checked="${m === this.map}" data-map="${m}">${t('map_' + m)}</button>`).join('')}</div><span class="map-d">${t('map_' + this.map + '_d')}</span>`;
+    for (const b of box.querySelectorAll('button')) b.addEventListener('click', (e) => {
+      e.stopPropagation(); e.currentTarget.blur(); this.h.click?.();
+      this.map = b.dataset.map; this._maps(); this.h.onMap?.(this.map);
+    });
   }
 
   _modes() {
