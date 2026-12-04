@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host --port 4173",
     "smoke": "node scripts/smoke.mjs",
+    "feel": "node tests/feel.mjs",
     "verify": "vite build && node scripts/smoke.mjs"
   },
   "dependencies": {

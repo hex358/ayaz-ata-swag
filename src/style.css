@@ -181,7 +181,8 @@ dd { margin: 2px 0 0; font-family: var(--head); font-weight: 700; font-size: 19p
   .modes { gap: 8px; }
   #title { gap: 14px; }
   .records { grid-template-columns: 1fr; bottom: auto; top: 18vh; max-height: 60vh; overflow: auto; touch-action: pan-y; }
-  .clock { font-size: 18px; }
+  .clock { font-size: 15px; padding: 7px 11px; gap: 6px; }
+  .gifts { padding: 5px 7px; gap: 2px; }
   .score { font-size: 20px; }
   .gifts .g { width: 22px; height: 22px; }
   .gifts .g svg { width: 19px; height: 19px; }

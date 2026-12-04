@@ -53,7 +53,7 @@ const S = {
   // on-screen tutorial tips
   hint_steer: { ru: '← → или A D — поворот · ↑ — разгон', kk: '← → немесе A D — бұрылу · ↑ — үдеу', en: '← → or A D — steer · ↑ — tuck for speed' },
   hint_steer_touch: { ru: 'Держи палец слева или справа — поворот', kk: 'Сол не оң жақты басып тұр — бұрылу', en: 'Hold left or right to steer' },
-  hint_jump: { ru: 'Пробел — прыжок. На трамплине жми у самого края', kk: 'ПРОБЕЛ — секіру. Трамплиннің шетінде бас', en: 'SPACE — jump. Pop right at the lip of a kicker' },
+  hint_jump: { ru: 'Пробел — прыжок. Держи — прыгнешь выше, отпусти у края трамплина', kk: 'ПРОБЕЛ — секіру. Ұстап тұр — биігірек, трамплин шетінде жібер', en: 'SPACE — jump. Hold to load, let go at the lip of a kicker' },
   hint_jump_touch: { ru: 'Свайп вверх — прыжок', kk: 'Жоғары сырғыт — секіру', en: 'Swipe up to jump' },
   hint_tricks: { ru: 'В воздухе: ← → вращение · ↑ ↓ сальто · Shift — захват. Отпусти перед приземлением', kk: 'Ауада: ← → айналу · ↑ ↓ сальто · Shift — ұстау. Қонар алдында жібер', en: 'In the air: ← → spin · ↑ ↓ flip · Shift grab. Let go before landing' },
   hint_tricks_touch: { ru: 'В воздухе: держи сторону — вращение, свайп — сальто, два пальца — захват', kk: 'Ауада: жақты бас — айналу, сырғыт — сальто, екі саусақ — ұстау', en: 'In the air: hold a side to spin, swipe to flip, two fingers to grab' },
