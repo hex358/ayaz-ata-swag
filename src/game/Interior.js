@@ -1,0 +1,99 @@
+// Inside a house: a warm dollhouse room, the host, a gift hand-over, two lines of talk.
+import * as THREE from 'three';
+import * as M from '../world/models.js';
+import { Particles } from '../world/FX.js';
+import { PAL } from '../world/palette.js';
+
+export class Interior {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x120c0a);
+    this.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 200);
+    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a2418, 0.75));
+    const key = new THREE.DirectionalLight(0xffd7a8, 0.6); key.position.set(3, 6, 5); this.scene.add(key);
+    this.rooms = {};
+    this.guest = M.createAyazAta();
+    this.scene.add(this.guest.group);
+    this.gift = M.createGift('red');
+    this.scene.add(this.gift);
+    this.fx = new Particles(this.scene, 500, { additive: true });
+    this.npc = null;
+    this.active = false;
+    this.t = 0;
+  }
+
+  _room(kind) {
+    if (!this.rooms[kind]) {
+      const r = M.createInteriorRoom(kind);
+      this.rooms[kind] = r;
+      this.scene.add(r.group);
+    }
+    for (const k in this.rooms) this.rooms[k].group.visible = k === kind;
+    return this.rooms[kind];
+  }
+
+  /** set up the scene for a house; the caller drives dialogue */
+  begin(house, { extraNPC = null } = {}) {
+    const kind = house.kind === 'yurt' ? 'yurt' : 'chalet';
+    const room = this._room(kind);
+    this.room = room;
+    const A = room.anchors;
+    if (this.npc) this.scene.remove(this.npc.group);
+    this.npc = M.createNPC(house.npc);
+    this.npc.group.position.copy(A.npc);
+    this.npc.group.lookAt(A.guest.x, A.npc.y, A.guest.z);
+    this.npc.group.rotateY(Math.PI); // models face -Z
+    this.scene.add(this.npc.group);
+    this.guest.group.position.copy(A.guest);
+    this.guest.group.lookAt(A.npc.x, A.guest.y, A.npc.z);
+    this.guest.group.rotateY(Math.PI);
+    this.guest.group.scale.setScalar(1);
+    // a gift in Ayaz Ata's hands
+    this.giftFrom = new THREE.Vector3().copy(A.guest).lerp(A.npc, 0.18).setY(A.guest.y + 1.0);
+    this.giftTo = new THREE.Vector3().copy(A.npc).lerp(A.guest, 0.22).setY(A.npc.y + 0.75);
+    this.gift.position.copy(this.giftFrom);
+    this.gift.visible = true;
+    this.giftT = -1;
+    this.camFrom = A.camera.clone().add(new THREE.Vector3(0.8, 0.5, 1.4));
+    this.camTo = A.camera.clone();
+    this.look = A.lookAt.clone();
+    this.t = 0;
+    this.happy = false;
+    this.talking = false;
+    this.active = true;
+    this.fx.clear();
+    this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
+  }
+
+  handOver() { this.giftT = 0; }
+
+  update(dt, pxScale = 300) {
+    if (!this.active) return;
+    this.t += dt;
+    const k = 1 - Math.exp(-this.t * 1.6);
+    this.camera.position.lerpVectors(this.camFrom, this.camTo, k);
+    this.camera.lookAt(this.look);
+    if (this.giftT >= 0 && this.giftT < 1) {
+      this.giftT = Math.min(1, this.giftT + dt / 0.7);
+      const f = this.giftT;
+      this.gift.position.lerpVectors(this.giftFrom, this.giftTo, f);
+      this.gift.position.y += Math.sin(f * Math.PI) * 0.7;
+      this.gift.rotation.y = f * 4;
+      if (this.giftT >= 1) {
+        this.happy = true;
+        const p = this.giftTo;
+        const cols = [PAL.garlandA, PAL.garlandB, PAL.garlandC, PAL.garlandD, PAL.giftGold];
+        for (let i = 0; i < 80; i++) {
+          const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.6;
+          this.fx.emit(p.x, p.y + 0.4, p.z, Math.cos(a) * r, 2.5 + Math.random() * 3, Math.sin(a) * r, { color: cols[i % 5], size: 0.06 + Math.random() * 0.05, life: 1.4 + Math.random(), g: 4, drag: 1.2, bright: 1.6 });
+        }
+      }
+    }
+    this.room.update(dt, { t: this.t });
+    this.npc.update(dt, { t: this.t, happy: this.happy, talking: this.talking });
+    this.guest.update(dt, { t: this.t, speed01: 0, lean: 0, crouch: 0.05, airborne: false, grab: false, wave: this.t < 1.2, crashed: false });
+    this.fx.update(dt, pxScale);
+  }
+
+  end() { this.active = false; }
+}

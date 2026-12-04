@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ayaz Ata — audio sandbox</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root {
+      --bg: #16213b;
+      --surface: #22304f;
+      --surface-hi: #2f4a6d;
+      --text: #f6f1e7;
+      --muted: #c9cfdf;
+      --accent: #f0b27a;
+      --accent-ink: #1a1424;
+      --ok: #9fe0b5;
+      --focus: #fff4d6;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px; min-height: 100vh;
+      background: var(--bg); color: var(--text);
+      font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 24px 0 8px; color: var(--accent); }
+    p { margin: 0 0 12px; color: var(--muted); }
+    .grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    button {
+      min-height: 48px; padding: 10px 14px; border: 0; border-radius: var(--radius);
+      background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+      transition: transform 150ms ease-out, background-color 150ms ease-out;
+    }
+    button:hover { background: var(--surface-hi); }
+    button:active { transform: scale(0.97); }
+    button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    button.on { background: var(--accent); color: var(--accent-ink); }
+    #start {
+      width: 100%; min-height: 72px; font-size: 1.2rem; font-weight: 600;
+      background: var(--accent); color: var(--accent-ink);
+    }
+    .row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+    label { display: grid; gap: 4px; color: var(--muted); }
+    label span b { color: var(--text); font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+    .status { margin-top: 8px; font-variant-numeric: tabular-nums; color: var(--ok); min-height: 1.5em; }
+    .locked { opacity: 0.45; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ayaz Ata — audio sandbox</h1>
+    <p>All sound is procedural Web Audio. Click start first (browsers need a gesture to unlock audio).</p>
+    <button id="start" type="button">Start audio</button>
+    <div class="status" id="status" role="status" aria-live="polite">Audio locked</div>
+
+    <div id="panel" class="locked">
+      <h2>Music</h2>
+      <div class="grid" id="tracks"></div>
+      <div class="row" style="margin-top:12px">
+        <label><span>Music intensity <b id="intensityVal">0.30</b></span><input id="intensity" type="range" min="0" max="1" step="0.01" value="0.3" /></label>
+        <label><span>Master <b id="masterVal">0.90</b></span><input id="master" type="range" min="0" max="1" step="0.01" value="0.9" /></label>
+        <label><span>Music <b id="musicVal">0.55</b></span><input id="music" type="range" min="0" max="1" step="0.01" value="0.55" /></label>
+        <label><span>SFX <b id="sfxVal">0.85</b></span><input id="sfxVol" type="range" min="0" max="1" step="0.01" value="0.85" /></label>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <button type="button" id="duck">Duck music</button>
+        <button type="button" id="pause">Pause</button>
+        <button type="button" id="mute">Mute</button>
+      </div>
+
+      <h2>Ride (updateRide every frame)</h2>
+      <div class="row">
+        <label><span>Speed <b id="speedVal">0.00</b></span><input id="speed" type="range" min="0" max="1" step="0.01" value="0" /></label>
+        <label><span>Carve <b id="carveVal">0.00</b></span><input id="carve" type="range" min="-1" max="1" step="0.01" value="0" /></label>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <button type="button" id="airborne">Airborne</button>
+        <button type="button" id="powder">Powder</button>
+        <button type="button" id="tuck">Tuck</button>
+        <button type="button" id="demo">Auto ride demo</button>
+      </div>
+
+      <h2>Ambience</h2>
+      <div class="grid" id="amb"></div>
+
+      <h2>NPC talk</h2>
+      <div class="grid" id="talk"></div>
+
+      <h2>Sound effects</h2>
+      <div class="grid" id="sfx"></div>
+    </div>
+  </main>
+  <script type="module" src="/src/audio-test.js"></script>
+</body>
+</html>

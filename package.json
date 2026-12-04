@@ -1,0 +1,22 @@
+{
+  "name": "ayaz-ata-shymbulak",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "vite build && node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.0",
+    "@fontsource-variable/unbounded": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1",
+    "vite": "^8.4.1"
+  }
+}

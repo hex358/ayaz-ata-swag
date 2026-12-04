@@ -1,0 +1,247 @@
+// Level = what stands on the mountain. Deterministic from the seed.
+// Story mode has a hand-written spine (tutorial, five houses, quests, Medeu finish);
+// everything between is generated in 100 m segments with rising difficulty.
+import { mulberry32, clamp } from './Track.js';
+
+export const SEG = 100;
+
+export const STORY = {
+  finishS: 5000,
+  houses: [
+    { id: 'apa', s: 640, side: 1, kind: 'chalet', roof: 'red', npc: 'apa', voice: 0.8 },
+    { id: 'erzhan', s: 1380, side: -1, kind: 'yurt', npc: 'boy', voice: 1.5, gives: 'puppyQuest' },
+    { id: 'miner', s: 2480, side: 1, kind: 'miner', npc: 'miner', voice: 0.75 },
+    { id: 'aigerim', s: 3420, side: -1, kind: 'chalet', roof: 'green', npc: 'girl', voice: 1.35, snowman: true },
+    { id: 'nurlan', s: 4250, side: 1, kind: 'yurt', npc: 'skier', voice: 0.95 },
+  ],
+};
+
+const ENDLESS_HOUSES = [
+  { kind: 'chalet', roof: 'red', npc: 'apa', voice: 0.8, id: 'apa' },
+  { kind: 'yurt', npc: 'boy', voice: 1.5, id: 'erzhan' },
+  { kind: 'miner', npc: 'miner', voice: 0.75, id: 'miner' },
+  { kind: 'chalet', roof: 'green', npc: 'girl', voice: 1.35, id: 'aigerim' },
+  { kind: 'yurt', npc: 'skier', voice: 0.95, id: 'nurlan' },
+];
+
+export class Level {
+  constructor(track, mode) {
+    this.track = track;
+    this.mode = mode; // 'story' | 'free' | 'three'
+    this.seed = track.seed;
+    this.segments = new Map();
+    this.houses = [];
+    this.radio = []; // {s, key}
+    this.genUpTo = -1;
+    this.finishS = mode === 'story' ? STORY.finishS : undefined;
+    if (mode === 'story') this._story();
+  }
+
+  _story() {
+    const t = this.track;
+    for (const h of STORY.houses) this._addHouse({ ...h });
+    this.radio.push({ s: 2, key: 'radio_start' });
+    this.radio.push({ s: 1500, key: 'radio_puppy' });
+    this.radio.push({ s: 2950, key: 'radio_carrot' });
+    this.radio.push({ s: 4600, key: 'radio_medeu' });
+    this.fixed = [];
+    const F = (o) => this.fixed.push(o);
+    // start
+    F({ type: 'gate', s: 24, key: 'gate_start' });
+    F({ type: 'npc', s: 30, u: 8, npc: 'akshakar', face: -1 });
+    // tutorial
+    F({ type: 'sign', s: 34, u: -9, key: 'tut_steer' });
+    F({ type: 'sign', s: 96, u: 9, key: 'tut_tangerine' });
+    for (let i = 0; i < 16; i++) F({ type: 'tangerine', s: 120 + i * 7, u: Math.sin(i * 0.45) * 7 });
+    F({ type: 'sign', s: 238, u: -9, key: 'tut_jump' });
+    F({ type: 'kicker', s: 282, u: 0, w: 7, L: 6.5, H: 1.5 });
+    this._arc(F, 282 + 6.5, 0, 9);
+    F({ type: 'sign', s: 372, u: 10, key: 'tut_tricks' });
+    F({ type: 'kicker', s: 430, u: -2, w: 8, L: 8, H: 2.6 });
+    this._arc(F, 438, -2, 12);
+    F({ type: 'sign', s: 540, u: 11, key: 'tut_house', arrow: 'right' });
+    F({ type: 'ring', s: 760, u: 0 });
+    // checkpoint arches named after real Shymbulak runs
+    F({ type: 'gate', s: 1000, key: 'gate_talgar', cp: true });
+    F({ type: 'gate', s: 2050, key: 'gate_aziada', cp: true });
+    F({ type: 'gate', s: 3150, key: 'gate_pole', cp: true });
+    F({ type: 'gate', s: 3950, key: 'gate_elki', cp: true });
+    // quest items
+    F({ type: 'quest', item: 'puppy', s: 2120, u: 7 });
+    F({ type: 'quest', item: 'carrot', s: 3010, u: -5 });
+    // finish
+    F({ type: 'gate', s: STORY.finishS - 20, key: 'gate_finish' });
+    F({ type: 'medeu', s: STORY.finishS + 45 });
+  }
+
+  _arc(F, sLip, u, n) {
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1);
+      F({ type: 'tangerine', s: sLip + 3 + i * 2.6, u, lift: 1.2 + Math.sin(k * Math.PI) * 4.2, air: true });
+    }
+  }
+
+  _addHouse(h) {
+    const t = this.track;
+    h.extra = 26; h.sigma = 24;
+    t.addPocket({ s: h.s, side: h.side, extra: h.extra, sigma: h.sigma });
+    this.houses.push(h);
+    h.resolved = false;
+    this.resolveHouse(h);
+    t.addPad({ x: h.x, s: h.s, r: 7.5, y: h.y });
+    h.y = t.terrainY(h.x, h.s);
+    h.door.y = t.terrainY(h.door.x, -h.door.z);
+  }
+
+  /** world position of a house + its door, resolved after pockets are registered */
+  resolveHouse(h) {
+    if (h.resolved) return h;
+    const t = this.track;
+    const [wl, wr, w0] = t.halfWidths(h.s);
+    const edge = h.side > 0 ? wr : wl;
+    const u = h.side * (w0 + (edge - w0) * 0.72);
+    h.u = u;
+    h.x = t.cx(h.s) + u;
+    h.y = t.terrainY(h.x, h.s);
+    // house faces the trail: front (+Z local) points back up the slope & toward centre
+    h.rot = Math.atan2(-h.side * 1.0, 0.55); // door looks up-slope and inward
+    const fx = Math.sin(h.rot), fz = Math.cos(h.rot);
+    h.door = { x: h.x + fx * 4.2, z: -h.s + fz * 4.2 };
+    h.door.y = t.terrainY(h.door.x, -h.door.z);
+    h.resolved = true;
+    return h;
+  }
+
+  /** endless: houses every ~650-800 m */
+  _ensureHouses(s) {
+    if (this.mode === 'story') return;
+    if (!this._nextHouseS) { this._nextHouseS = 520; this._hi = 0; }
+    while (this._nextHouseS < s + 900) {
+      const rnd = mulberry32(this.seed * 977 + this._hi * 31);
+      const base = ENDLESS_HOUSES[this._hi % ENDLESS_HOUSES.length];
+      const side = rnd() < 0.5 ? -1 : 1;
+      this._addHouse({ ...base, id: base.id + '_' + this._hi, npcId: base.id, s: this._nextHouseS, side, roof: base.roof || (rnd() < 0.5 ? 'red' : 'green') });
+      this._hi++;
+      this._nextHouseS += 650 + Math.floor(rnd() * 180);
+    }
+  }
+
+  nearHouse(s, pad = 55) {
+    for (const h of this.houses) if (Math.abs(h.s - s) < pad) return h;
+    return null;
+  }
+
+  /** Items of segment i (cached). Called ahead of the terrain. */
+  segment(i) {
+    if (this.segments.has(i)) return this.segments.get(i);
+    const s0 = i * SEG, s1 = s0 + SEG;
+    this._ensureHouses(s1 + 400);
+    const items = [];
+    const t = this.track;
+    // fixed story items
+    if (this.fixed) for (const f of this.fixed) if (f.s >= s0 && f.s < s1) items.push({ ...f });
+    // house signs + lantern paths
+    for (const h of this.houses) {
+      if (h.s - 70 >= s0 && h.s - 70 < s1) items.push({ type: 'sign', s: h.s - 70, u: h.side * (t.halfWidthBase(h.s - 70) - 1), key: 'house_' + (h.npcId || h.id), arrow: h.side > 0 ? 'right' : 'left', house: h });
+      if (h.s >= s0 && h.s < s1) items.push({ type: 'house', s: h.s, house: h });
+    }
+    const story = this.mode === 'story';
+    const tutorialEnd = story ? 620 : 140;
+    const finishS = story ? STORY.finishS : Infinity;
+    if (s0 >= tutorialEnd && s1 < finishS - 60) this._procedural(i, s0, items);
+    this.segments.set(i, items);
+    return items;
+  }
+
+  difficulty(s) {
+    if (this.mode === 'story') return clamp((s - 600) / 4000, 0, 1);
+    return clamp(s / 6000, 0, 1);
+  }
+
+  _procedural(i, s0, items) {
+    const rnd = mulberry32(this.seed * 7919 + i * 104729);
+    const t = this.track;
+    const d = this.difficulty(s0);
+    const R = (a, b) => a + (b - a) * rnd();
+    const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+    const W = (s) => t.halfWidthBase(s) - 3;
+    const houseNear = (s) => this.nearHouse(s, 48);
+    const add = (o) => { if (!(o.solid && houseNear(o.s))) items.push(o); };
+
+    // 1) always a tangerine line somewhere in the segment
+    {
+      const sA = s0 + R(5, 40), n = 8 + Math.floor(R(0, 7));
+      const amp = R(2, 8), ph = R(0, 6), off = R(-5, 5);
+      for (let k = 0; k < n; k++) add({ type: 'tangerine', s: sA + k * 6, u: off + Math.sin(ph + k * 0.5) * amp });
+    }
+    // 2) a feature, weighted by difficulty
+    const features = ['kicker', 'kicker', 'island', 'ring', 'slalom', 'snowmen', 'rocks', 'piles'];
+    if (d > 0.15) features.push('ratrak', 'skiers', 'island');
+    if (d > 0.45) features.push('ratrak', 'rocks', 'kicker', 'fenceGap');
+    const nFeat = 1 + (rnd() < 0.35 + d * 0.5 ? 1 : 0);
+    const used = new Set();
+    for (let f = 0; f < nFeat; f++) {
+      let kind = pick(features);
+      if (used.has(kind)) kind = pick(features);
+      used.add(kind);
+      const s = s0 + (f === 0 ? R(45, 70) : R(75, 95));
+      if (houseNear(s) && kind !== 'kicker') continue;
+      const w = W(s);
+      switch (kind) {
+        case 'kicker': {
+          const u = R(-w * 0.45, w * 0.45), H = R(1.7, 2.4 + d * 0.9), L = R(6, 8.5);
+          if (houseNear(s)) break;
+          add({ type: 'kicker', s, u, w: R(5.5, 8), L, H });
+          for (let k = 0; k < 9; k++) add({ type: 'tangerine', s: s + L + 3 + k * 2.7, u, lift: 1.2 + Math.sin(k / 8 * Math.PI) * (2.2 + H * 1.1), air: true });
+          break;
+        }
+        case 'island': {
+          const u = R(-w * 0.3, w * 0.3), n = 2 + Math.floor(R(0, 2 + d * 2));
+          for (let k = 0; k < n; k++) add({ type: 'tree', s: s + R(-5, 5), u: u + R(-3, 3), h: R(6, 10), solid: true });
+          for (let k = 0; k < 6; k++) add({ type: 'tangerine', s: s - 8 + k * 3.5, u: u + (u > 0 ? -6 : 6) });
+          break;
+        }
+        case 'ring': {
+          const u = R(-w * 0.5, w * 0.5);
+          add({ type: 'ring', s, u });
+          for (let k = 0; k < 5; k++) add({ type: 'tangerine', s: s - 12 + k * 3, u, lift: 1.4 });
+          break;
+        }
+        case 'slalom': {
+          let side = rnd() < 0.5 ? -1 : 1;
+          for (let k = 0; k < 4; k++) { add({ type: 'gatepair', s: s - 20 + k * 13, u: side * R(3, 7), color: k % 2 ? 'blue' : 'red' }); side *= -1; }
+          break;
+        }
+        case 'snowmen':
+          for (let k = 0; k < 2 + Math.floor(d * 2); k++) add({ type: 'snowman', s: s + R(-12, 12), u: R(-w * 0.8, w * 0.8), soft: true });
+          break;
+        case 'piles':
+          for (let k = 0; k < 4; k++) add({ type: 'pile', s: s + R(-15, 15), u: R(-w * 0.8, w * 0.8), soft: true });
+          break;
+        case 'rocks':
+          for (let k = 0; k < 2 + Math.floor(d * 2); k++) add({ type: 'rock', s: s + R(-10, 10), u: (rnd() < 0.5 ? -1 : 1) * R(w * 0.3, w * 0.95), size: R(0.8, 1.6), solid: true });
+          break;
+        case 'ratrak':
+          add({ type: 'ratrak', s, u: R(-w * 0.5, w * 0.5), speed: R(2.5, 4.5), solid: true });
+          break;
+        case 'skiers':
+          for (let k = 0; k < 1 + Math.floor(R(0, 2)); k++) add({ type: 'skier', s: s + k * 9, u: R(-w * 0.6, w * 0.6), speed: R(7, 11), soft: true });
+          break;
+        case 'fenceGap': {
+          const gap = R(-w * 0.4, w * 0.4);
+          add({ type: 'fence', s, u0: -w - 2, u1: gap - 3.5, solid: true });
+          add({ type: 'fence', s, u0: gap + 3.5, u1: w + 2, solid: true });
+          for (let k = 0; k < 4; k++) add({ type: 'tangerine', s: s - 6 + k * 3, u: gap });
+          break;
+        }
+      }
+    }
+    // 3) lone trees near the edges for flow
+    const nt = Math.floor(R(1, 3 + d * 3));
+    for (let k = 0; k < nt; k++) {
+      const s = s0 + R(0, 100);
+      const w = W(s);
+      add({ type: 'tree', s, u: (rnd() < 0.5 ? -1 : 1) * R(w * 0.75, w + 2), h: R(7, 12), solid: true });
+    }
+  }
+}

@@ -1,0 +1,302 @@
+import '@fontsource-variable/unbounded';
+import '@fontsource-variable/nunito';
+import './style.css';
+import { Pipeline } from './render/Pipeline.js';
+import { AudioEngine } from './audio/AudioEngine.js';
+import { Input } from './game/Input.js';
+import { UI } from './ui/UI.js';
+import { Interior } from './game/Interior.js';
+import { Game, MODES } from './game/Game.js';
+import { t, setLang, setTouchMode, onLang } from './ui/i18n.js';
+
+const params = new URLSearchParams(location.search);
+if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
+
+class App {
+  constructor() {
+    this.pipeline = new Pipeline(document.getElementById('app'));
+    this.audio = new AudioEngine();
+    this.input = new Input(document.body);
+    setTouchMode(this.input.isTouch);
+    this.interior = new Interior();
+    this.records = JSON.parse(localStorage.getItem('aa_records') || '{}');
+    this.mode = params.get('mode') || localStorage.getItem('aa_mode') || 'story';
+    if (!MODES[this.mode]) this.mode = 'story';
+    this.userTrack = localStorage.getItem('aa_track') || null;
+    this.state = 'title';
+    this.dlg = null;
+
+    this.ui = new UI(document.getElementById('ui'), {
+      onPlay: (m) => this.play(m),
+      onMode: (m) => this.setMode(m),
+      onMusic: (d) => this.cycleMusic(d),
+      onLang: (l) => setLang(l),
+      onPixels: () => { const m = this.pipeline.pixelMode === 'pixel' ? 'fine' : 'pixel'; this.pipeline.setPixelMode(m); this.ui.setPixels(m); },
+      onResume: () => this.resume(),
+      onRestart: () => this.restart(),
+      onMenu: () => this.toMenu(),
+      onFinishRun: () => { this.resume(); this.game.endFree(); },
+      onPause: () => this.pause(),
+      onTod: () => {
+        const order = ['evening', 'night', 'day'];
+        const cur = localStorage.getItem('aa_tod') || 'evening';
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        localStorage.setItem('aa_tod', next); this.ui.setTod(next);
+        if (this.mode === 'free' && this.state === 'title') this._rebuild();
+      },
+      click: () => this.audio.ready && this.audio.sfx('uiClick'),
+      hover: () => this.audio.ready && this.audio.sfx('uiHover'),
+    });
+    this.ui.mode = this.mode;
+    this.ui.setTouch(this.input.isTouch);
+    this.ui.setPixels(this.pipeline.pixelMode);
+    this.ui.setRecords(this.records);
+    this.ui.applyLang();
+    onLang(() => { this.ui.applyLang(); this._rebuild(); });
+    this._trackLabel();
+
+    // audio unlock on the first gesture
+    const unlock = async () => {
+      if (this.audio.ready) return;
+      await this.audio.unlock();
+      this.audio.setAmbience('mountain');
+      this.audio.playTrack(this.userTrack || (this.state === 'title' ? 'dombra' : MODES[this.mode].music));
+      this._trackLabel();
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(); });
+
+    this._rebuild();
+    this.ui.showTitle(true);
+    this.last = performance.now();
+    this.fps = 60;
+    window.__app = this;
+    if (params.get('autostart')) setTimeout(() => this.play(this.mode), 300);
+    if (params.get('bot')) this._installBot();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  _rebuild() {
+    if (this.game) this.game.dispose();
+    this.game = new Game(this, this.mode);
+    this.pipeline.setView(this.game.scene, this.game.camera);
+  }
+
+  setMode(m) {
+    if (m === this.mode) return;
+    this.mode = m;
+    localStorage.setItem('aa_mode', m);
+    this._rebuild();
+  }
+
+  play(m) {
+    if (this.state !== 'title') return;
+    if (m && m !== this.mode) this.setMode(m);
+    this.ui.showTitle(false);
+    this.state = 'play';
+    if (this.audio.ready && !this.userTrack) this.audio.playTrack(MODES[this.mode].music);
+    this._trackLabel();
+    this.game.camRig.clearCinematic();
+    this.game.start();
+    this.input.clearPressed();
+    const dbg = params.get('debug') || '';
+    if (dbg.includes('finish') && this.mode === 'story') { this.game.player.reset(4780, 18); this.game.camRig.snap(this.game.player); }
+    if (dbg === 'short') this.game.timeLeft = Math.min(this.game.timeLeft, 8);
+    if (dbg === 'house' && this.mode === 'story') { this.game.player.reset(560, 18); this.game.camRig.snap(this.game.player); }
+    if (dbg.includes('night')) { this.game.cfg = { ...this.game.cfg, night0: 0.85, night1: 0.9 }; }
+  }
+
+  restart() {
+    this.ui.show('result', false); this.ui.showPause(false); this.ui.hideDialogue();
+    this.audio.setPaused(false);
+    this._rebuild();
+    this.state = 'title';
+    this.play(this.mode);
+  }
+
+  toMenu() {
+    this.ui.show('result', false); this.ui.showPause(false); this.ui.show('hud', false); this.ui.hideDialogue();
+    this.audio.setPaused(false);
+    this._rebuild();
+    this.state = 'title';
+    this.ui.showTitle(true);
+    if (this.audio.ready && !this.userTrack) this.audio.playTrack('dombra');
+    this._trackLabel();
+  }
+
+  pause() {
+    if (this.state !== 'play') return;
+    this.state = 'pause';
+    this.audio.setPaused(true);
+    this.ui.showPause(true);
+  }
+  resume() {
+    if (this.state !== 'pause') return;
+    this.state = 'play';
+    this.audio.setPaused(false);
+    this.ui.showPause(false);
+    this.input.clearPressed();
+    this.last = performance.now();
+  }
+
+  cycleMusic(d) {
+    const list = this.audio.tracks;
+    if (!list || !list.length) return;
+    const cur = (this.audio.ready && this.audio.currentTrack) || this.userTrack || (this.state === 'title' ? 'dombra' : MODES[this.mode].music);
+    let i = list.findIndex((x) => x.id === cur);
+    i = (i + d + list.length) % list.length;
+    this.userTrack = list[i].id;
+    localStorage.setItem('aa_track', this.userTrack);
+    if (this.audio.ready) this.audio.playTrack(this.userTrack);
+    this._trackLabel();
+  }
+
+  _trackLabel() {
+    const list = this.audio.tracks || [];
+    const cur = this.audio.ready ? this.audio.currentTrack : null;
+    const id = (cur && cur !== 'off' ? cur : null) || this.userTrack || (this.state === 'title' ? 'dombra' : MODES[this.mode].music);
+    const tr = list.find((x) => x.id === id);
+    this.ui.setTrack(tr ? tr.title : id);
+  }
+
+  showResult(r) {
+    this.state = 'result';
+    this.ui.show('hud', false);
+    const list = (this.records[r.mode] || []).slice();
+    const top = list.length ? list[0].score : 0;
+    const isRec = r.score > 0 && r.score > top;
+    list.push({ score: r.score, date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) });
+    list.sort((a, b) => b.score - a.score);
+    this.records[r.mode] = list.slice(0, 5);
+    localStorage.setItem('aa_records', JSON.stringify(this.records));
+    this.ui.setRecords(this.records);
+    this.ui.showResult({ ...r, record: isRec });
+    if (isRec && this.audio.ready) this.audio.sfx('questDone');
+  }
+
+  // ------------------------------------------------------------------ interior
+  enterInterior(house, dlg) {
+    return new Promise(async (resolve) => {
+      this.state = 'interior';
+      await this.ui.fade(1, 300);
+      this.ui.show('hud', false);
+      this.interior.begin(house);
+      this.pipeline.setView(this.interior.scene, this.interior.camera);
+      this.audio.setAmbience('interior');
+      this.audio.duck(true);
+      this.audio.sfx('doorOpen');
+      await this.ui.fade(0, 300);
+      this.dlg = { lines: dlg.lines, name: dlg.name, voice: dlg.voice, i: -1, t: 0, handed: false, resolve, done: false };
+      this._nextLine();
+    });
+  }
+
+  _nextLine() {
+    const d = this.dlg;
+    d.i++;
+    d.t = 0;
+    if (d.i >= d.lines.length) { this._exitInterior(); return; }
+    const line = d.lines[d.i];
+    d.dur = 2.2 + line.length * 0.04;
+    this.ui.dialogue(d.name, line);
+    this.audio.npcTalk(line, { voice: d.voice });
+    this.interior.talking = true;
+  }
+
+  async _exitInterior() {
+    const d = this.dlg;
+    if (d.done) return;
+    d.done = true;
+    this.ui.hideDialogue();
+    await this.ui.fade(1, 260);
+    this.interior.end();
+    this.pipeline.setView(this.game.scene, this.game.camera);
+    this.audio.setAmbience('mountain');
+    this.audio.duck(false);
+    this.ui.show('hud', true);
+    this.dlg = null;
+    this.state = 'play';
+    d.resolve();
+    this.input.clearPressed();
+    await this.ui.fade(0, 300);
+  }
+
+  _updateDialogue(dt, input) {
+    const d = this.dlg;
+    if (!d || d.done) return;
+    d.t += dt;
+    if (!d.handed && d.i === 0 && d.t > 0.9) {
+      d.handed = true;
+      this.interior.handOver();
+      setTimeout(() => { this.audio.sfx('gift'); this.audio.sfx('deliver'); }, 650);
+    }
+    if (d.t > d.dur * 0.6) this.interior.talking = false;
+    if ((input.confirm && d.t > 0.45) || d.t > d.dur) {
+      if (d.t < Math.min(d.dur, 1.2) && input.confirm) { this.ui.dialogueComplete(); d.t = Math.max(d.t, 1.2); return; }
+      this._nextLine();
+    }
+  }
+
+  // ------------------------------------------------------------------ loop
+  frame(now) {
+    requestAnimationFrame((t) => this.frame(t));
+    let dt = (now - this.last) / 1000;
+    this.last = now;
+    if (!(dt > 0)) dt = 1 / 60;
+    this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
+    dt = Math.min(dt, 1 / 20);
+    const input = this.input.read(dt);
+
+    if (this.state === 'title' && input.confirm && !document.activeElement?.closest?.('button')) this.play(this.mode);
+    if ((this.state === 'play') && input.pause) this.pause();
+    else if (this.state === 'pause' && input.pause) this.resume();
+
+    if (this.state === 'interior') {
+      this._updateDialogue(dt, input);
+      const ih = this.pipeline.size ? this.pipeline.size.ih : innerHeight;
+      this.interior.update(dt, ih / (2 * Math.tan((this.interior.camera.fov * Math.PI) / 360)));
+    } else if (this.state !== 'pause') {
+      this.game.update(dt, this.state === 'play' ? input : { steer: 0, tuck: false, brake: false, flip: 0, jump: false, grab: false });
+    }
+    this.pipeline.render(dt);
+  }
+
+  // ------------------------------------------------------------------ test driver
+  _installBot() {
+    let jumpT = 0;
+    this.input.bot = (dt) => {
+      const g = this.game;
+      const P = g.player;
+      const tr = g.track;
+      // aim at a house door that still waits for a gift, else the nearest tangerine, else the centre
+      let target = tr.cx(P.s + 20), look = 20;
+      let best = 1e9;
+      const house = g.level.houses.find((h) => !h.done && h.s - P.s > -2 && h.s - P.s < 110);
+      if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
+      else for (const e of g.world.entities) {
+        if (!e.alive || !e.pickup) continue;
+        const ds = e.s - P.s;
+        if (ds < 4 || ds > 40) continue;
+        if (ds < best) { best = ds; target = e.x; }
+      }
+      const desiredYaw = Math.atan2(target - P.pos.x, look);
+      const steer = Math.max(-1, Math.min(1, (desiredYaw - P.yaw) * 2.5));
+      jumpT -= dt;
+      const onRamp = tr.rampY(P.pos.x, P.s) > 0.2;
+      let jump = false;
+      if (onRamp && jumpT <= 0) { jump = true; jumpT = 1.5; }
+      const air = P.state === 'air';
+      return { steer: air ? 1 : steer, tuck: !air, brake: false, flip: 0, jump, grab: air, pause: false, confirm: true };
+    };
+  }
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+  // sign boards are drawn on canvases: make sure the font is there first (max 1.5 s)
+  try { await Promise.race([Promise.all([document.fonts.load('800 40px "Nunito Variable"'), document.fonts.load('800 40px "Unbounded Variable"')]), new Promise((r) => setTimeout(r, 1500))]); } catch {}
+  try { new App(); }
+  catch (err) {
+    console.error(err);
+    document.getElementById('ui').innerHTML = `<div class="screen dim"><div class="card stack"><h2>WebGL</h2><p>${String(err.message || err)}</p></div></div>`;
+  }
+});

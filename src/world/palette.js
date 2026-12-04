@@ -1,0 +1,100 @@
+// Single source of colour for the whole game. Cozy winter dusk on Shymbulak.
+// Rule: models and shaders take colours from here, never raw hex elsewhere.
+import * as THREE from 'three';
+
+export const PAL = {
+  // snow & ice
+  snow: 0xf6f1e7,        // warm lit snow
+  snowShade: 0xa9bad6,   // cool blue shadow side
+  snowDeep: 0x8ea3c4,
+  ice: 0xbfe3ef,
+
+  // sky (dusk -> night is lerped in Sky.js)
+  skyTop: 0x16213b,
+  skyMid: 0x2f4a6d,
+  skyHorizon: 0xf0b27a,
+  skyNightTop: 0x070b18,
+  skyNightHorizon: 0x2b3553,
+  fog: 0x8d93a8,
+  moon: 0xfff4d6,
+
+  // nature
+  spruceDark: 0x1f4a3d,
+  spruce: 0x2c6150,
+  spruceLight: 0x3d7a5f,
+  trunk: 0x5a3b2a,
+  rock: 0x6b6f7a,
+  rockDark: 0x4a4e58,
+  mountainFar: 0x5b6b8c,
+  mountainNear: 0x7d8cab,
+
+  // wood & buildings
+  wood: 0x8a5a3b,
+  woodLight: 0xb07a4f,
+  woodDark: 0x5e3a26,
+  roofRed: 0xb8413a,
+  roofGreen: 0x3f6b55,
+  stone: 0x9a948c,
+  felt: 0xe9dcc3,        // yurt felt (kiiz)
+  feltOrnament: 0xb8413a,
+
+  // light
+  windowGlow: 0xffc56b,
+  lantern: 0xffb347,
+  fire: 0xff8a3d,
+  garlandA: 0xff5a4f,
+  garlandB: 0xffd166,
+  garlandC: 0x4fd1c5,
+  garlandD: 0x7bd88f,
+
+  // Ayaz Ata (Kazakh Grandfather Frost): blue chapan, gold ornament, white fur
+  chapan: 0x2b5aa8,
+  chapanDark: 0x1e3f7a,
+  ornament: 0xe8b04a,
+  fur: 0xfbf8f2,
+  skin: 0xf0c3a0,
+  cheek: 0xe88f7a,
+  beard: 0xfdfcf8,
+  bag: 0xc8433b,
+  ski: 0xd6453d,
+  pole: 0x2a2a30,
+
+  // Akshakar (Snow Maiden): ice blue + silver
+  akshakar: 0x8fd3ea,
+  silver: 0xdfe8f0,
+
+  // gifts & pickups
+  giftRed: 0xd6453d,
+  giftGreen: 0x3f8f5a,
+  giftGold: 0xe8b04a,
+  giftTeal: 0x2f8f8f,
+  ribbon: 0xfff1c9,
+  tangerine: 0xff9a2e,
+  tangerineLeaf: 0x3f8f5a,
+
+  // ui (css mirrors these in style.css)
+  uiInk: 0xfff7ea,
+  uiWarm: 0xffc56b,
+  uiNight: 0x16213b,
+};
+
+const matCache = new Map();
+
+/** Flat-shaded low-poly material, cached by colour+options. */
+export function mat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts });
+  matCache.set(key, m);
+  return m;
+}
+
+/** Emissive (glowing) material: windows, lanterns, garlands. Bloom picks these up. */
+export function glow(color, intensity = 2.2) {
+  const key = 'glow' + color + intensity;
+  if (matCache.has(key)) return matCache.get(key);
+  const c = new THREE.Color(color).multiplyScalar(intensity);
+  const m = new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+  matCache.set(key, m);
+  return m;
+}

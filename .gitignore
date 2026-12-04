@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.claude/worktrees/
+.taste-skill/
+*.log
+.DS_Store
+docs/shots/
