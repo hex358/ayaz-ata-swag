@@ -74,6 +74,7 @@ export class Player {
     this.crashT = 1.25;
     this.trick = null;
     this.events.push({ type: 'crash', reason });
+    this.lastCrashReason = reason;
     return true;
   }
 

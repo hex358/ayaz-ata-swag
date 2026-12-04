@@ -378,7 +378,7 @@ export class Game {
           P.bump(0.82);
           this._comboBonus('bonus_poof', 50);
         } else if (P.state !== 'air' || py < top - 0.4) {
-          if (P.crash('hit')) e.hitByPlayer = true;
+          if (P.crash(e.type || e.kind || 'hit')) e.hitByPlayer = true;
         }
         continue;
       }
