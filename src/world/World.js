@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PAL, mat, glow } from './palette.js';
 import * as M from './models.js';
+import { createNPC } from './characters.js';
 import { SEG } from './Level.js';
 import { mulberry32, clamp, smooth, vnoise } from './Track.js';
 import { spruceParts, createRealSpruce, SPRUCE_H, treeParts, createTree } from './Trees.js';
@@ -529,7 +530,7 @@ export class World {
         break;
       }
       case 'skier': {
-        const n = M.createNPC('skier'); o = n.group; e.npc = n;
+        const n = createNPC('skier'); o = n.group; e.npc = n;
         e.r = 0.8; e.soft = true; e.top = gy + 1.8; e.speed = it.speed; e.move = 'down'; e.u0 = it.u; e.phase = Math.random() * 6;
         break;
       }
@@ -565,7 +566,7 @@ export class World {
         break;
       }
       case 'npc': {
-        const n = M.createNPC(it.npc); o = n.group; e.npc = n;
+        const n = createNPC(it.npc); o = n.group; e.npc = n;
         e.r = 0.6; e.soft = false; e.solid = false;
         o.rotation.y = Math.PI; // face up the slope, toward the rider
         break;
@@ -779,7 +780,7 @@ export class World {
     const kinds = ['akshakar', 'boy', 'girl', 'apa', 'skier', 'miner'];
     const spots = [[-3, 0, 19], [3, 0, 19.5], [-7.5, 0, 18], [7.5, 0, 18.5], [11, 0, 17], [-11, 0, 17]];
     kinds.forEach((k, i) => {
-      const n = M.createNPC(k); const [sx, , sz] = spots[i]; n.group.position.set(sx, ly(sx, sz), sz); n.group.rotation.y = Math.PI; g.add(n.group); crowd.push(n);
+      const n = createNPC(k); const [sx, , sz] = spots[i]; n.group.position.set(sx, ly(sx, sz), sz); n.group.rotation.y = Math.PI; g.add(n.group); crowd.push(n);
     });
     // string lights around
     const pts = [];

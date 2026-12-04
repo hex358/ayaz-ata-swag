@@ -9,6 +9,7 @@ import { Interior } from './game/Interior.js';
 import { Game, MODES } from './game/Game.js';
 import { getMap, MAPS } from './world/maps.js';
 import { t, setLang, setTouchMode, onLang } from './ui/i18n.js';
+import { preloadCharacters } from './world/characters.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
@@ -344,8 +345,10 @@ class App {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  // sign boards are drawn on canvases: make sure the font is there first (max 1.5 s)
-  try { await Promise.race([Promise.all([document.fonts.load('800 40px "Nunito Variable"'), document.fonts.load('800 40px "Unbounded Variable"')]), new Promise((r) => setTimeout(r, 1500))]); } catch {}
+  // sign boards are drawn on canvases: make sure the font is there first (max 1.5 s);
+  // the realistic people load meanwhile (max 8 s, otherwise the built-in characters are used)
+  const fonts = Promise.race([Promise.all([document.fonts.load('800 40px "Nunito Variable"'), document.fonts.load('800 40px "Unbounded Variable"')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+  try { await Promise.all([fonts, preloadCharacters(8000)]); } catch {}
   try { new App(); }
   catch (err) {
     console.error(err);
