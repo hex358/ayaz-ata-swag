@@ -11,8 +11,8 @@ export class Interior {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x120c0a);
     this.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 200);
-    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a2418, 1.4));
-    const key = new THREE.DirectionalLight(0xffd7a8, 1.6); key.position.set(3, 6, 5); this.scene.add(key);
+    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a2418, 0.85));
+    const key = new THREE.DirectionalLight(0xffd7a8, 0.9); key.position.set(3, 6, 5); this.scene.add(key);
     this.scene.environmentIntensity = 0.5;
     this.rooms = {};
     this.guest = createAyazAta();
@@ -28,6 +28,8 @@ export class Interior {
   _room(kind) {
     if (!this.rooms[kind]) {
       const r = M.createInteriorRoom(kind);
+      // the ceiling lamp hangs right over the white dastarkhan: tame it so the table does not burn out
+      r.group.traverse((o) => { if (o.isPointLight && o.position.y > 1.8) { o.intensity *= 0.3; o.decay = 2; } });
       this.rooms[kind] = r;
       this.scene.add(r.group);
     }
@@ -67,9 +69,11 @@ export class Interior {
     this.gift.position.copy(this.giftFrom);
     this.gift.visible = true;
     this.giftT = -1;
-    this.camFrom = A.camera.clone().add(new THREE.Vector3(0.8, 0.5, 1.4));
-    this.camTo = A.camera.clone();
-    this.look = A.lookAt.clone();
+    // frame the two people, not the whole room: halfway in from the room camera, at chest height
+    const mid = new THREE.Vector3().addVectors(A.npc, A.guest).multiplyScalar(0.5);
+    this.look = mid.clone().setY(mid.y + 1.25);
+    this.camTo = A.camera.clone().lerp(this.look, 0.42).setY(this.look.y + 0.35);
+    this.camFrom = this.camTo.clone().add(new THREE.Vector3(0.6, 0.3, 1.2));
     this.t = 0;
     this.happy = false;
     this.talking = false;
