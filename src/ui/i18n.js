@@ -82,8 +82,6 @@ const S = {
   map: { ru: 'Трасса', kk: 'Трасса', en: 'Map' },
   gate_talgar: { ru: 'Трасса «Талгар»', kk: '«Талғар» трассасы', en: '«Talgar» run' },
   gate_aziada: { ru: 'Трасса «Азиада»', kk: '«Азиада» трассасы', en: '«Aziada» run' },
-  gate_pole: { ru: '«Поле чудес»', kk: '«Ғажайыптар алаңы»', en: '«Field of Wonders»' },
-  gate_elki: { ru: '«Ёлки-палки»', kk: '«Шыршалар»', en: '«Yolki-Palki» forest run' },
   // Shymbulak: real runs, stations and the gondola line (docs/MAPS.md §A)
   gate_professor: { ru: 'Трасса «Профессор»', kk: '«Профессор» трассасы', en: '«Professor» run' },
   gate_base: { ru: 'База Шымбулак · 2260 м', kk: 'Шымбұлақ базасы · 2260 м', en: 'Shymbulak base · 2260 m' },

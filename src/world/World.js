@@ -78,8 +78,7 @@ function juniperGeometry() {
   const parts = [];
   const dark = new THREE.Color(PAL.juniper), light = new THREE.Color(PAL.spruceDark), snow = new THREE.Color(PAL.snow);
   for (let i = 0; i < 4; i++) {
-    let g = new THREE.IcosahedronGeometry(0.55 + rnd() * 0.35, 1);
-    g = g.toNonIndexed();
+    const g = new THREE.IcosahedronGeometry(0.55 + rnd() * 0.35, 1); // already non-indexed
     const p = g.attributes.position;
     const col = [];
     for (let q = 0; q < p.count; q++) {
@@ -262,9 +261,8 @@ export class World {
     const us = [];
     if (tr.prof) {
       // real-place maps: the fine grid follows the piste (a 140 m bowl at the top, a road low down)
-      let wMax = 0;
-      for (let s = s0; s <= s0 + CHUNK; s += 10) { const [wl, wr] = tr.halfWidths(s); wMax = Math.max(wMax, wl, wr); }
-      const fine = Math.max(50, Math.ceil(wMax + 16)), step = fine > 64 ? 2 : 1.6, outer = fine + 95;
+      // one fixed column set for the whole map so neighbouring chunks share their seam vertices
+      const fine = 90, step = 2, outer = 185;
       for (let u = -outer; u < -fine; u += 6) us.push(u);
       for (let u = -fine; u < fine; u += step) us.push(u);
       for (let u = fine; u <= outer; u += 6) us.push(u);

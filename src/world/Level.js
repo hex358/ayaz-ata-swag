@@ -239,10 +239,11 @@ export class Level {
     const forked = (s) => t.forks.some((f) => t.islandHW(f, s) > 0.3);
     // nothing lands on a fork island, and the set pieces / the gully keep their space
     const add = (o) => {
-      if (o.solid && houseNear(o.s)) return;
-      if (o.u !== undefined && t.forks.length && t.onIsland(o.u, o.s, o.type === 'tangerine' ? 1.5 : 3)) return;
-      if (o.type !== 'tangerine' && inRanges(this.map.noFeature, o.s, 6)) return;
+      if (o.solid && houseNear(o.s)) return false;
+      if (o.u !== undefined && t.forks.length && t.onIsland(o.u, o.s, o.type === 'tangerine' ? 1.5 : 3)) return false;
+      if (o.type !== 'tangerine' && inRanges(this.map.noFeature, o.s, 6)) return false;
       items.push(o);
+      return true;
     };
     const treeOK = (s) => this.treesAt(s) > 0.05;
 
@@ -269,8 +270,10 @@ export class Level {
         case 'kicker': {
           const u = R(-w * 0.45, w * 0.45), H = R(1.7, 2.4 + d * 0.9), L = R(6, 8.5);
           if (houseNear(s)) break;
-          add({ type: 'kicker', s, u, w: R(5.5, 8), L, H });
-          for (let k = 0; k < 9; k++) add({ type: 'tangerine', s: s + L + 3 + k * 2.7, u, lift: 1.2 + Math.sin(k / 8 * Math.PI) * (2.2 + H * 1.1), air: true });
+          // the airborne arc only exists over a kicker that was actually placed
+          if (add({ type: 'kicker', s, u, w: R(5.5, 8), L, H })) {
+            for (let k = 0; k < 9; k++) add({ type: 'tangerine', s: s + L + 3 + k * 2.7, u, lift: 1.2 + Math.sin(k / 8 * Math.PI) * (2.2 + H * 1.1), air: true });
+          }
           break;
         }
         case 'island': {

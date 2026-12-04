@@ -102,7 +102,7 @@ export const MAPS = {
       { s: 3520, kind: 'restaurant', side: 1, roof: 'red' }, { s: 3500, kind: 'restaurant', side: -1, roof: 'green' },
     ],
     noHouse: [[1480, 1640], [3280, 3590], [4720, 5000]],
-    noFeature: [[1495, 1600], [3360, 3540], [4640, 4985]],
+    noFeature: [[1495, 1600], [3360, 3540], [4260, 4640], [4640, 4985]], // mid-station, village, glide bench, gully
     jumpArc: { s: 4793, v: 16, n: 9 },
   },
   burabay: {
