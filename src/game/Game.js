@@ -140,9 +140,14 @@ export class Game {
       // swing in front of Ayaz Ata: the pass and Pik Talgar rise behind him
       const a = Math.PI + Math.sin(this.introT * 0.22) * 0.75;
       const portrait = innerWidth < innerHeight;
-      const R = portrait ? 10.5 : 7.2;
-      _v.set(P.pos.x + Math.sin(a) * R, P.pos.y + (portrait ? 1.2 : 1.6), P.pos.z + Math.cos(a) * R);
-      _w.set(P.pos.x, P.pos.y + (portrait ? 0.0 : 0.7), P.pos.z);
+      const R = portrait ? 8.5 : 5.4;
+      _v.set(P.pos.x + Math.sin(a) * R, P.pos.y + (portrait ? 0.9 : 1.15), P.pos.z + Math.cos(a) * R);
+      _w.set(P.pos.x, P.pos.y + (portrait ? -0.3 : 0.55), P.pos.z);
+      if (!portrait) {
+        // shift the aim to the camera's left so Ayaz Ata stands on the right third
+        const dx = _w.x - _v.x, dz = _w.z - _v.z, l = Math.hypot(dx, dz) || 1;
+        _w.x += (dz / l) * 1.9; _w.z -= (dx / l) * 1.9;
+      }
       this.camRig.setCinematic(_v, _w);
     }
 

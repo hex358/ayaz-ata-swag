@@ -11,6 +11,7 @@ import { t, setLang, setTouchMode, onLang } from './ui/i18n.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
+if (params.get('lang')) setLang(params.get('lang'));
 
 class App {
   constructor() {
@@ -102,7 +103,7 @@ class App {
     const dbg = params.get('debug') || '';
     if (dbg.includes('finish') && this.mode === 'story') { this.game.player.reset(4780, 18); this.game.camRig.snap(this.game.player); }
     if (dbg === 'short') this.game.timeLeft = Math.min(this.game.timeLeft, 8);
-    if (dbg === 'house' && this.mode === 'story') { this.game.player.reset(560, 18); this.game.camRig.snap(this.game.player); }
+    if (dbg.includes('house') && this.mode === 'story') { this.game.player.reset(560, 18); this.game.camRig.snap(this.game.player); }
     if (dbg.includes('night')) { this.game.cfg = { ...this.game.cfg, night0: 0.85, night1: 0.9 }; }
   }
 
