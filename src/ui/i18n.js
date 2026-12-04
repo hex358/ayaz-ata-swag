@@ -80,6 +80,15 @@ const S = {
   map_karaganda: { ru: 'Караганда', kk: 'Қарағанды', en: 'Karaganda' },
   map_karaganda_d: { ru: 'Терриконы и копры, 3,6 км', kk: 'Террикондар мен копёрлар, 3,6 км', en: 'Spoil heaps and headframes, 3.6 km' },
   map: { ru: 'Трасса', kk: 'Трасса', en: 'Map' },
+  place_shymbulak: { ru: 'на Шымбулаке', kk: 'Шымбұлақтағы', en: 'on Shymbulak' },
+  place_burabay: { ru: 'в Бурабае', kk: 'Бурабайдағы', en: 'in Burabay' },
+  place_karaganda: { ru: 'в Караганде', kk: 'Қарағандыдағы', en: 'in Karaganda' },
+  lift_shymbulak: { ru: 'с гондолы', kk: 'Аспалы жолдан', en: 'from the gondola' },
+  lift_burabay: { ru: 'с Окжетпеса', kk: 'Оқжетпестен', en: 'from Okzhetpes' },
+  lift_karaganda: { ru: 'с копра', kk: 'Копёрден', en: 'from the headframe' },
+  finish_shymbulak: { ru: 'До Медеу', kk: 'Медеу', en: 'Medeu' },
+  finish_burabay: { ru: 'До озера', kk: 'Көл', en: 'The lake' },
+  finish_karaganda: { ru: 'До парка', kk: 'Саябақ', en: 'The park' },
   gate_talgar: { ru: 'Трасса «Талгар»', kk: '«Талғар» трассасы', en: '«Talgar» run' },
   gate_aziada: { ru: 'Трасса «Азиада»', kk: '«Азиада» трассасы', en: '«Aziada» run' },
   // Shymbulak: real runs, stations and the gondola line (docs/MAPS.md §A)
@@ -186,9 +195,9 @@ const D = {
     en: ['A gift! But our snowman is sad — he has no nose.'],
   },
   aigerim_carrot: {
-    ru: ['Морковка! Теперь он самый красивый снеговик на Шымбулаке!'],
-    kk: ['Сәбіз! Енді ол Шымбұлақтағы ең әдемі аққала!'],
-    en: ['A carrot! Now he’s the handsomest snowman on Shymbulak!'],
+    ru: ['Морковка! Теперь он самый красивый снеговик {place}!'],
+    kk: ['Сәбіз! Енді ол {place} ең әдемі аққала!'],
+    en: ['A carrot! Now he’s the handsomest snowman {place}!'],
   },
   aigerim_nocarrot: {
     ru: ['Ничего, завтра найдём ему морковку.'],
@@ -196,9 +205,9 @@ const D = {
     en: ['Never mind, we’ll find him a carrot tomorrow.'],
   },
   nurlan: {
-    ru: ['Видел твои прыжки с гондолы! Лучший трюк за вечер.', 'До Медеу рукой подать — жми, Аяз Ата!'],
-    kk: ['Аспалы жолдан секірістеріңді көрдім! Кештің ең үздік трюгі.', 'Медеу жақын қалды — қарқын бер, Аяз Ата!'],
-    en: ['Saw your jumps from the gondola! Best trick of the night.', 'Medeu’s close — go for it, Ayaz Ata!'],
+    ru: ['Видел твои прыжки {lift}! Лучший трюк за вечер.', '{finish} рукой подать — жми, Аяз Ата!'],
+    kk: ['{lift} секірістеріңді көрдім! Кештің ең үздік трюгі.', '{finish} жақын қалды — қарқын бер, Аяз Ата!'],
+    en: ['Saw your jumps {lift}! Best trick of the night.', '{finish}’s close — go for it, Ayaz Ata!'],
   },
   finish_puppy: {
     ru: ['Бублик! Ты нашёл его! Рахмет, Аяз Ата!'],

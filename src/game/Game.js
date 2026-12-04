@@ -533,6 +533,9 @@ export class Game {
     let L = [...lines(id)];
     if (this.mode !== 'story') L = L.slice(0, 1); // no puppy hunt or Medeu date outside the story
     else if (id === 'aigerim') L = L.concat(lines(this.items.carrot ? 'aigerim_carrot' : 'aigerim_nocarrot'));
+    // place names follow the map: «на Шымбулаке», «в Бурабае», «в Караганде»…
+    const m = this.map.id;
+    L = L.map((x) => x.replace('{place}', t('place_' + m)).replace('{lift}', t('lift_' + m)).replace('{finish}', t('finish_' + m)));
     return { name: t('npc_' + id), lines: L, voice: h.voice || 1 };
   }
 
