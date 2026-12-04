@@ -74,6 +74,10 @@ export class Game {
     this.timeLeft = mode === 'story' ? STORY_TIME : mode === 'three' ? THREE_TIME : Infinity;
     this.items = { puppy: false, carrot: false };
     this.radioDone = new Set();
+    const firstTime = !localStorage.getItem('aa_tips_seen');
+    this.tips = mode === 'story'
+      ? [{ s: 4, key: 'hint_steer' }, { s: 228, key: 'hint_jump' }, { s: 362, key: 'hint_tricks' }, { s: 528, key: 'hint_house' }]
+      : firstTime ? [{ s: 4, key: 'hint_steer' }, { s: 90, key: 'hint_jump' }, { s: 200, key: 'hint_tricks' }] : [];
     this.introT = 0;
     this.prevS = this.player.s;
     this.minuteWarned = false;
@@ -210,6 +214,12 @@ export class Game {
     _v.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
     this.fx.speedLines(this.camera.position, _v, clamp(P.speed / 34, 0, 1));
     this.app.pipeline.grade.uniforms.uSpeed.value = clamp((P.speed - 22) / 16, 0, 1) * 0.9 + (P.boostT > 0 ? 0.5 : 0);
+    // tutorial tips
+    while (this.tips.length && P.s >= this.tips[0].s) {
+      const tip = this.tips.shift();
+      this.ui.tip(t(tip.key), tip.key === 'hint_tricks' || tip.key === 'hint_house' ? 6500 : 5200);
+      if (!this.tips.length) localStorage.setItem('aa_tips_seen', '1');
+    }
     // radio beats
     for (const r of this.level.radio) {
       if (!this.radioDone.has(r.key) && P.s >= r.s) { this.radioDone.add(r.key); this._radio(r.key); }

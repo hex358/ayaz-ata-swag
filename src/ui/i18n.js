@@ -50,6 +50,15 @@ const S = {
   new_record: { ru: 'Новый рекорд!', kk: 'Жаңа рекорд!', en: 'New record!' },
   of: { ru: 'из', kk: '/', en: 'of' },
 
+  // on-screen tutorial tips
+  hint_steer: { ru: '← → или A D — поворот · ↑ — разгон', kk: '← → немесе A D — бұрылу · ↑ — үдеу', en: '← → or A D — steer · ↑ — tuck for speed' },
+  hint_steer_touch: { ru: 'Держи палец слева или справа — поворот', kk: 'Сол не оң жақты басып тұр — бұрылу', en: 'Hold left or right to steer' },
+  hint_jump: { ru: 'Пробел — прыжок. На трамплине жми у самого края', kk: 'ПРОБЕЛ — секіру. Трамплиннің шетінде бас', en: 'SPACE — jump. Pop right at the lip of a kicker' },
+  hint_jump_touch: { ru: 'Свайп вверх — прыжок', kk: 'Жоғары сырғыт — секіру', en: 'Swipe up to jump' },
+  hint_tricks: { ru: 'В воздухе: ← → вращение · ↑ ↓ сальто · Shift — захват. Отпусти перед приземлением', kk: 'Ауада: ← → айналу · ↑ ↓ сальто · Shift — ұстау. Қонар алдында жібер', en: 'In the air: ← → spin · ↑ ↓ flip · Shift grab. Let go before landing' },
+  hint_tricks_touch: { ru: 'В воздухе: держи сторону — вращение, свайп — сальто, два пальца — захват', kk: 'Ауада: жақты бас — айналу, сырғыт — сальто, екі саусақ — ұстау', en: 'In the air: hold a side to spin, swipe to flip, two fingers to grab' },
+  hint_house: { ru: 'Видишь тёплый луч? Сверни к дому и въезжай в дверь — там ждут подарок', kk: 'Жылы сәулені көрдің бе? Үйге бұрылып, есікке кір — сыйлық күтіп тұр', en: 'See the warm beam? Turn off to the house and ride into the door — a gift is due' },
+
   // world signs (\n = new line on the board)
   gate_start: { ru: 'СТАРТ · Талгарский перевал 3200 м', kk: 'СТАРТ · Талғар асуы 3200 м', en: 'START · Talgar Pass 3200 m' },
   gate_finish: { ru: 'МЕДЕУ', kk: 'МЕДЕУ', en: 'MEDEU' },

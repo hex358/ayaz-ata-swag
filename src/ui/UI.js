@@ -50,6 +50,7 @@ export class UI {
         <div class="hud-tr"><div class="gifts" id="gifts"></div><div class="quest" id="quest"></div><button class="icon pausebtn ui-hit" id="pausebtn" aria-label="pause">${ICON.pause}</button></div>
         <div class="trick" id="trick"><div class="trick-names" id="tnames"></div><div class="trick-pts" id="tpts"></div><div class="trick-bar"><i id="tbar"></i></div></div>
         <div class="toasts" id="toasts"></div>
+        <div class="tip" id="tip"></div>
         <div class="touchhint" id="touchhint" hidden><span>◀</span><span>▲</span><span>▶</span></div>
       </section>
 
@@ -168,6 +169,7 @@ export class UI {
     this.$('endrun').hidden = mode !== 'free';
     this.$('trick').className = 'trick';
     this.$('toasts').innerHTML = '';
+    this.$('tip').classList.remove('show');
     this.$('quest').innerHTML = '';
     this.$('radio').hidden = true;
     if (this.touch) { const th = this.$('touchhint'); th.hidden = false; clearTimeout(this._th); this._th = setTimeout(() => (th.hidden = true), 6000); }
@@ -237,6 +239,14 @@ export class UI {
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => el.classList.add('out'), 1100);
     setTimeout(() => el.remove(), 1500);
+  }
+
+  tip(text, ms = 5200) {
+    const el = this.$('tip');
+    el.textContent = text;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(this._tip);
+    this._tip = setTimeout(() => el.classList.remove('show'), ms);
   }
 
   radio(text, ms = 4200) {

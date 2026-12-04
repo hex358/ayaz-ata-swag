@@ -442,6 +442,7 @@ export class World {
       case 'sign': {
         const txt = this.t(it.key);
         o = M.createSign(txt.split('\n'), { arrow: it.arrow || null });
+        o.scale.setScalar(1.6);
         e.r = 0; // never blocks
         o.rotation.y = it.u > 0 ? -0.35 : 0.35;
         break;
