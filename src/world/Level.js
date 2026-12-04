@@ -2,7 +2,8 @@
 // Story mode has a hand-written spine (tutorial, five houses, quests, Medeu finish);
 // everything between is generated in 100 m segments with rising difficulty.
 import { mulberry32, clamp } from './Track.js';
-import { MAPS } from './maps.js';
+import { MAPS, zoneAt, inRanges } from './maps.js';
+import { t as tr8 } from '../ui/i18n.js';
 
 export const SEG = 100;
 
@@ -15,6 +16,16 @@ export const STORY = {
     { id: 'aigerim', s: 3420, side: -1, kind: 'chalet', roof: 'green', npc: 'girl', voice: 1.35, snowman: true },
     { id: 'nurlan', s: 4250, side: 1, kind: 'yurt', npc: 'skier', voice: 0.95 },
   ],
+};
+
+// set pieces: distance beyond the piste edge, flat pad radius, how far the facade turns uphill
+const SET_PLACE = {
+  midstation: { off: 24, pad: 21, tilt: 0.42 },
+  hotel: { off: 34, pad: 27, tilt: 0.32 },
+  gondolastation: { off: 14, pad: 17, tilt: 0.2 },
+  liftstation: { off: 18, pad: 10, tilt: 0.3 },
+  restaurant: { off: 12, pad: 8, tilt: 0.75 },
+  lifttower: { off: 26, pad: 0, tilt: 0 },
 };
 
 const ENDLESS_HOUSES = [
@@ -36,18 +47,61 @@ export class Level {
     this.radio = []; // {s, key}
     this.genUpTo = -1;
     this.finishS = mode === 'story' ? map.length : undefined;
+    this.fixed = [];
     if (mode === 'story') this._story();
+    this._mapItems();
+  }
+
+  _text(key) { return tr8(key); }
+
+  /** forest density at s on one side (0 above the tree line) */
+  treesAt(s, side = 0) {
+    const z = this.map.trees && this.map.trees.zones;
+    if (!z) return this.map.trees ? this.map.trees.density ?? 1 : 1;
+    return side < 0 ? zoneAt(z, s, 1) : side > 0 ? zoneAt(z, s, 2) : Math.max(zoneAt(z, s, 1), zoneAt(z, s, 2));
+  }
+
+  /** what stands on this map in every mode: set pieces, fork signs, the natural jump line */
+  _mapItems() {
+    const F = (o) => this.fixed.push(o);
+    const t = this.track;
+    for (const it of this.map.sets || []) F(this._placeSet({ type: 'set', ...it }));
+    // direction signs on the nose of each fork island: the rider picks a lane
+    for (const f of t.forks) {
+      const s = f.s0 + 10;
+      const u = t.islandU(f, f.s0 + 40);
+      const kL = f.side < 0 ? f.key : 'sign_fork_aziada', kR = f.side < 0 ? 'sign_fork_aziada' : f.key;
+      // board width as models.createSign sizes it (x2.3 for the big signs), so the pair never overlaps
+      const bw = (k) => 2.3 * Math.min(3.4, Math.max(1.4, 0.95 + Math.max(...this._text(k).split('\n').map((l) => [...l].length)) * 0.13));
+      F({ type: 'sign', s, u: u - bw(kL) / 2 - 0.5, key: kL, arrow: 'left', big: true, face: 0 });
+      F({ type: 'sign', s, u: u + bw(kR) / 2 + 0.5, key: kR, arrow: 'right', big: true, face: 0 });
+    }
+    // tangerines along the flight over the gully: shows where the cornice sends you
+    const J = this.map.jumpArc;
+    if (J) {
+      const y0 = t.baseY(J.s - 0.5);
+      for (let i = 0; i < J.n; i++) {
+        const ds = 5 + i * 2.6, tt = ds / J.v;
+        const yPath = y0 + 0.06 * ds - 7.75 * tt * tt + 0.9;
+        const lift = Math.max(0.6, yPath - t.baseY(J.s + ds) - 0.9);
+        F({ type: 'tangerine', s: J.s + ds, u: 0, lift, air: true });
+      }
+    }
   }
 
   _story() {
     const t = this.track;
     const L = this.map.length, k = L / STORY.finishS; // the spine is authored for 5 km and scaled per map
-    for (const h of STORY.houses) this._addHouse({ ...h, s: Math.round(h.s * k) });
+    const SP = this.map.story; // a map can place its own spine (real-place layouts)
+    STORY.houses.forEach((h, i) => {
+      const own = SP && SP.houses[i];
+      this._addHouse({ ...h, s: own ? own[0] : Math.round(h.s * k), side: own ? own[1] : h.side });
+    });
+    const R = (SP && SP.radio) || {};
     this.radio.push({ s: 2, key: 'radio_start' });
-    this.radio.push({ s: Math.round(1500 * k), key: 'radio_puppy' });
-    this.radio.push({ s: Math.round(2950 * k), key: 'radio_carrot' });
-    this.radio.push({ s: Math.round(4600 * k), key: 'radio_finish_' + this.map.id });
-    this.fixed = [];
+    this.radio.push({ s: R.puppy ?? Math.round(1500 * k), key: 'radio_puppy' });
+    this.radio.push({ s: R.carrot ?? Math.round(2950 * k), key: 'radio_carrot' });
+    this.radio.push({ s: R.finish ?? Math.round(4600 * k), key: 'radio_finish_' + this.map.id });
     const F = (o) => this.fixed.push(o);
     // start
     F({ type: 'gate', s: 24, key: 'gate_start' });
@@ -68,11 +122,25 @@ export class Level {
     for (const [cs, key] of this.map.checkpoints) F({ type: 'gate', s: cs, key, cp: true });
     for (const [ss, u, key] of this.map.signs || []) F({ type: 'sign', s: ss, u, key });
     // quest items
-    F({ type: 'quest', item: 'puppy', s: Math.round(2120 * k), u: 7 });
-    F({ type: 'quest', item: 'carrot', s: Math.round(3010 * k), u: -5 });
+    F({ type: 'quest', item: 'puppy', s: SP ? SP.puppy[0] : Math.round(2120 * k), u: SP ? SP.puppy[1] : 7 });
+    F({ type: 'quest', item: 'carrot', s: SP ? SP.carrot[0] : Math.round(3010 * k), u: SP ? SP.carrot[1] : -5 });
     // finish
     F({ type: 'gate', s: L - 20, key: 'gate_finish_' + this.map.id });
     F({ type: 'medeu', s: L + 45, kind: this.map.finish });
+  }
+
+  /** where a set piece stands: beyond the piste edge, facing the piste and the oncoming rider, on a flat pad */
+  _placeSet(it) {
+    const t = this.track;
+    const P = SET_PLACE[it.kind] || { off: 12, pad: 8, tilt: 0.5 };
+    const w = t.halfWidthBase(it.s);
+    it.u = it.side * (w + P.off);
+    it.x = t.cx(it.s) + it.u;
+    const edgeX = t.cx(it.s) + it.side * (w + 2);
+    it.y = P.pad ? t.terrainY(edgeX, it.s) + 0.15 : t.terrainY(it.x, it.s);
+    it.rot = it.side < 0 ? Math.PI / 2 - P.tilt : -(Math.PI / 2 - P.tilt);
+    if (P.pad) t.addPad({ x: it.x, s: it.s, r: P.pad, y: it.y });
+    return it;
   }
 
   _arc(F, sLip, u, n) {
@@ -118,6 +186,7 @@ export class Level {
     if (this.mode === 'story') return;
     if (!this._nextHouseS) { this._nextHouseS = 520; this._hi = 0; }
     while (this._nextHouseS < s + 900) {
+      for (const [a, b] of this.map.noHouse || []) if (this._nextHouseS > a - 40 && this._nextHouseS < b + 40) this._nextHouseS = b + 40;
       const rnd = mulberry32(this.seed * 977 + this._hi * 31);
       const base = ENDLESS_HOUSES[this._hi % ENDLESS_HOUSES.length];
       const side = rnd() < 0.5 ? -1 : 1;
@@ -167,7 +236,15 @@ export class Level {
     const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
     const W = (s) => t.halfWidthBase(s) - 3;
     const houseNear = (s) => this.nearHouse(s, 48);
-    const add = (o) => { if (!(o.solid && houseNear(o.s))) items.push(o); };
+    const forked = (s) => t.forks.some((f) => t.islandHW(f, s) > 0.3);
+    // nothing lands on a fork island, and the set pieces / the gully keep their space
+    const add = (o) => {
+      if (o.solid && houseNear(o.s)) return;
+      if (o.u !== undefined && t.forks.length && t.onIsland(o.u, o.s, o.type === 'tangerine' ? 1.5 : 3)) return;
+      if (o.type !== 'tangerine' && inRanges(this.map.noFeature, o.s, 6)) return;
+      items.push(o);
+    };
+    const treeOK = (s) => this.treesAt(s) > 0.05;
 
     // 1) always a tangerine line somewhere in the segment
     {
@@ -178,7 +255,7 @@ export class Level {
     // 2) a feature, weighted by difficulty
     const features = ['kicker', 'kicker', 'island', 'ring', 'slalom', 'snowmen', 'rocks', 'piles'];
     if (d > 0.15) features.push('ratrak', 'skiers', 'island');
-    if (d > 0.45) features.push('ratrak', 'rocks', 'kicker', 'fenceGap');
+    if (d > 0.45 && !forked(s0) && !forked(s0 + SEG)) features.push('ratrak', 'rocks', 'kicker', 'fenceGap');
     const nFeat = 1 + (rnd() < 0.35 + d * 0.5 ? 1 : 0);
     const used = new Set();
     for (let f = 0; f < nFeat; f++) {
@@ -198,7 +275,8 @@ export class Level {
         }
         case 'island': {
           const u = R(-w * 0.3, w * 0.3), n = 2 + Math.floor(R(0, 2 + d * 2));
-          for (let k = 0; k < n; k++) add({ type: 'tree', s: s + R(-5, 5), u: u + R(-3, 3), h: R(6, 10), solid: true });
+          // above the tree line the islands are rock outcrops
+          for (let k = 0; k < n; k++) add(treeOK(s) ? { type: 'tree', s: s + R(-5, 5), u: u + R(-3, 3), h: R(6, 10), solid: true } : { type: 'rock', s: s + R(-5, 5), u: u + R(-3, 3), size: R(1.1, 1.9), solid: true });
           for (let k = 0; k < 6; k++) add({ type: 'tangerine', s: s - 8 + k * 3.5, u: u + (u > 0 ? -6 : 6) });
           break;
         }
@@ -242,7 +320,9 @@ export class Level {
     for (let k = 0; k < nt; k++) {
       const s = s0 + R(0, 100);
       const w = W(s);
-      add({ type: 'tree', s, u: (rnd() < 0.5 ? -1 : 1) * R(w * 0.75, w + 2), h: R(7, 12), solid: true });
+      const u = (rnd() < 0.5 ? -1 : 1) * R(w * 0.75, w + 2);
+      if (treeOK(s)) add({ type: 'tree', s, u, h: R(7, 12), solid: true });
+      else add({ type: 'rock', s, u, size: R(0.9, 1.7), solid: true });
     }
   }
 }
