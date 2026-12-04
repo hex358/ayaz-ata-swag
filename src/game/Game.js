@@ -549,7 +549,26 @@ export class Game {
         this.audio.npcTalk(lines('finish_puppy')[0], { voice: 1.5 });
         this.audio.sfx('puppyBark');
         if (this.rig.parts.puppyInBag) this.rig.parts.puppyInBag.visible = false;
+        // Bublik hops out of the sack and runs to Erzhan
+        if (m && m.crowd[1]) {
+          this.pup = M.createPuppy();
+          this.scene.add(this.pup.group);
+          this.pupFrom = this.player.pos.clone();
+          this.pupTo = m.crowd[1].group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.9, 0, -0.5));
+          this.pupT = 0;
+          this.fx.sparkle(this.pupFrom.clone().setY(this.pupFrom.y + 1.2), PAL.garlandB, 14);
+        }
       }
+    }
+    if (this.pup) {
+      this.pupT = Math.min(1, this.pupT + dt / 1.7);
+      const g = this.pup.group, f = this.pupT;
+      g.position.lerpVectors(this.pupFrom, this.pupTo, f);
+      g.position.y = this.track.ground(g.position.x, -g.position.z) + Math.abs(Math.sin(f * Math.PI * 5)) * 0.35 * (1 - f * 0.6);
+      const dx = this.pupTo.x - this.pupFrom.x, dz = this.pupTo.z - this.pupFrom.z;
+      g.rotation.y = f < 1 ? Math.atan2(-dx, -dz) : Math.PI;
+      this.pup.update(dt, { t: this.finishT, running: f < 1 });
+      if (f >= 1 && !this.pupHome) { this.pupHome = true; this.audio.sfx('puppyBark'); this.fx.confetti(this.pupTo.clone().setY(this.pupTo.y + 1)); }
     }
     // fast-forward the clock to midnight
     if (this.finishStage === 1 && this.finishT > (this.items.puppy ? 4.2 : 2.2)) {
@@ -644,5 +663,6 @@ export class Game {
     this.tracks.mesh.geometry.dispose(); this.tracks.mesh.material.dispose();
     if (this.sun.shadow.map) this.sun.shadow.map.dispose();
     this.sun.dispose();
+    if (this.pup) this.scene.remove(this.pup.group);
   }
 }

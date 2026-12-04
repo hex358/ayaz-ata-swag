@@ -106,6 +106,7 @@ class App {
     if (dbg === 'short') this.game.timeLeft = Math.min(this.game.timeLeft, 8);
     if (dbg.includes('house') && this.mode === 'story') { this.game.player.reset(560, 18); this.game.camRig.snap(this.game.player); }
     if (params.get('at')) { this.game.player.reset(+params.get('at'), 16); this.game.camRig.snap(this.game.player); }
+    if (dbg.includes('puppy')) { this.game.items.puppy = true; if (this.game.rig.parts.puppyInBag) this.game.rig.parts.puppyInBag.visible = true; }
     if (dbg.includes('night')) { this.game.cfg = { ...this.game.cfg, night0: 0.85, night1: 0.9 }; }
   }
 
