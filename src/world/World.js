@@ -253,6 +253,20 @@ export class World {
     return group;
   }
 
+  /** garland between two posts `span` metres apart: built once per width, then cloned */
+  _garland(span) {
+    const key = Math.max(8, Math.round(span / 2) * 2);
+    if (!this.garlands) this.garlands = new Map();
+    if (!this.garlands.has(key)) {
+      const pts = [];
+      for (let k = 0; k <= 14; k++) { const f = k / 14; pts.push(new THREE.Vector3(key * f, -1.5 * 4 * f * (1 - f), 0)); }
+      this.garlands.set(key, M.createStringLights(pts));
+    }
+    const c = this.garlands.get(key).clone();
+    c.scale.x = span / key;
+    return c;
+  }
+
   towerPos(ts) {
     const tr = this.track;
     const u = -(tr.halfWidthBase(ts) + 13);
@@ -310,12 +324,11 @@ export class World {
         const xL = c - wl - 1.2, xR = c + wr + 1.2;
         const yL = tr.terrainY(xL, sG), yR = tr.terrainY(xR, sG);
         const g = new THREE.Group();
-        const pts = [];
-        for (let k = 0; k <= 14; k++) {
-          const f = k / 14;
-          pts.push(new THREE.Vector3(xL + (xR - xL) * f, yL + 5.6 + (yR - yL) * f - 1.5 * 4 * f * (1 - f), -sG));
-        }
-        g.add(M.createStringLights(pts));
+        const span = Math.hypot(xR - xL, yR - yL);
+        const lights = this._garland(span);
+        lights.position.set(xL, yL + 5.6, -sG);
+        lights.rotation.z = Math.atan2(yR - yL, xR - xL);
+        g.add(lights);
         for (const [px, py] of [[xL, yL], [xR, yR]]) {
           const post = new THREE.Mesh(this.postGeo, mat(PAL.woodDark));
           post.position.set(px, py, -sG); post.castShadow = true;
@@ -384,6 +397,7 @@ export class World {
         tr.addRamp(r);
         o = this._buildKicker(r);
         e.y = 0; e.ramp = r; e.r = 0;
+        e.dispose = () => { for (const g of o.userData.own) g.dispose(); };
         break;
       }
       case 'ring': {
@@ -501,11 +515,13 @@ export class World {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.computeVertexNormals();
     const top = new THREE.Mesh(geo, mat(PAL.ice, { side: THREE.DoubleSide }));
+    g.userData.own = [geo];
     top.receiveShadow = true; top.castShadow = true;
     g.add(top);
     // warm lip line + two little flags so it reads from far away
     const lipY = (x) => tr.terrainY(x, r.s0 + r.L) + tr.rampY(x, r.s0 + r.L - 0.01);
     const lip = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.12, 0.25), glow(PAL.lantern, 1.4));
+    g.userData.own.push(lip.geometry);
     lip.position.set(r.x0, lipY(r.x0) + 0.08, -(r.s0 + r.L) + 0.1);
     g.add(lip);
     for (const sx of [-1, 1]) {
@@ -584,12 +600,14 @@ export class World {
     g.position.set(cx, y, -s);
     const ly = (lx, lz) => tr.terrainY(cx + lx, s - lz) - y; // local ground height
     // ice rink
+    this.ownGeos = this.ownGeos || [];
     const rink = new THREE.Mesh(new THREE.CircleGeometry(16, 28), new THREE.MeshPhongMaterial({ color: PAL.ice, shininess: 90, specular: 0x8fb8d8, flatShading: true }));
     rink.rotation.x = -Math.PI / 2; rink.scale.set(1.7, 1, 1); rink.position.y = 0.06; rink.receiveShadow = true;
     g.add(rink);
     // glowing rim (dark until Ayaz Ata arrives)
     const lights = [];
     const bulb = new THREE.SphereGeometry(0.22, 5, 4);
+    this.ownGeos.push(rink.geometry, bulb);
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
       const b = new THREE.Mesh(bulb, glow(i % 3 === 0 ? PAL.garlandA : i % 3 === 1 ? PAL.garlandB : PAL.garlandC, 2.2));
@@ -600,6 +618,7 @@ export class World {
     // eight floodlight masts like the real Medeu
     const mastGeo = new THREE.CylinderGeometry(0.25, 0.4, 22, 6); mastGeo.translate(0, 11, 0);
     const headGeo = new THREE.BoxGeometry(2.4, 1.2, 0.6);
+    this.ownGeos.push(mastGeo, headGeo);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + 0.2;
       const mx = Math.cos(a) * 36, mz = Math.sin(a) * 24;
@@ -750,6 +769,19 @@ export class World {
 
   dispose() {
     this.scene.remove(this.root);
-    for (const ch of this.chunks.values()) ch.mesh.geometry.dispose();
+    for (const ch of this.chunks.values()) {
+      ch.mesh.geometry.dispose();
+      if (ch.gondola) ch.gondola.traverse((o) => { if (o.isLineSegments) o.geometry.dispose(); });
+    }
+    for (const e of this.entities) if (e.dispose) e.dispose();
+    for (const set of this.treeSets) for (const im of set) im.dispose();
+    for (const im of this.rockSet) im.dispose();
+    for (const g of [this.poolGeo, this.beamGeo, this.postGeo, ...(this.ownGeos || [])]) g.dispose();
+    this.poolMat.map.dispose(); this.poolMat.dispose();
+    this.beamMat.map.dispose(); this.beamMat.dispose(); this.questBeamMat.dispose();
+    this.terrainMat.dispose(); this.cableMat.dispose();
+    for (const l of this.lights) l.dispose();
+    // (re-rendering a disposed geometry simply re-uploads it, so shared model geometry stays safe)
+    if (this.garlands) for (const gl of this.garlands.values()) gl.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
   }
 }

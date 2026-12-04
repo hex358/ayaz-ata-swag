@@ -6,7 +6,7 @@ export class Input {
   constructor(el) {
     this.keys = new Set();
     this.pressed = new Set();
-    this.touch = { left: false, right: false, grab: false, flip: 0, flipT: 0, jump: false };
+    this.touch = { left: false, right: false, grab: false, flip: 0, flipT: 0, jump: false, tap: false };
     this.touches = new Map();
     this.any = false;
     this.bot = null; // automated driver for smoke tests
@@ -36,6 +36,7 @@ export class Input {
       const zones = [...this.touches.values()].map((t) => t.zone);
       if (!(zones.includes('L') && zones.includes('R'))) this.touch.grab = true;
     }
+    this.touch.tap = true;
     for (const t of e.changedTouches) { const tt = this.touches.get(t.identifier); if (tt.zone === 'C') this.touch.jump = true; }
   }
   _tm(e) {
@@ -90,12 +91,13 @@ export class Input {
       jump: this.hit('Space') || this.touch.jump || gJump,
       grab: this.down('ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyK') || this.touch.grab || gGrab,
       pause: this.hit('Escape', 'KeyP'),
-      confirm: this.hit('Space', 'Enter') || this.touch.jump,
+      confirm: this.hit('Space', 'Enter') || this.touch.tap,
     };
     this.touch.jump = false;
+    this.touch.tap = false;
     this.pressed.clear();
     return out;
   }
 
-  clearPressed() { this.pressed.clear(); this.touch.jump = false; }
+  clearPressed() { this.pressed.clear(); this.touch.jump = false; this.touch.tap = false; }
 }

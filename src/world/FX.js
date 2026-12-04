@@ -243,4 +243,11 @@ export class FX {
   }
 
   clear() { this.snow.clear(); this.glow.clear(); this.fireworks.length = 0; }
+
+  dispose() {
+    for (const pts of [this.snow.points, this.glow.points, this.snowfall.points]) {
+      if (pts.parent) pts.parent.remove(pts);
+      pts.geometry.dispose(); pts.material.dispose();
+    }
+  }
 }

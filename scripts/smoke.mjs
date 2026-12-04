@@ -107,6 +107,19 @@ try {
     check(p._errors.length === 0, 'three: no console errors ' + p._errors.slice(0, 3).join(' | '));
     await p.close();
   }
+  // 4b. regression: restart right after «Time's up» must not get the old result card
+  {
+    const p = await open('/?mode=three&autostart=1&bot=1&debug=short', 'three-restart');
+    for (let i = 0; i < 40; i++) { await sleep(250); const st = await state(p); if (st && st.phase === 'done') break; }
+    await p.keyboard.press('Escape');
+    await sleep(200);
+    await p.evaluate(() => document.getElementById('restart').click());
+    await sleep(3000);
+    const st = await state(p);
+    check(st && st.state === 'play' && st.phase === 'ride', `three: restart after time-up stays in the new run (state=${st && st.state})`);
+    check(p._errors.length === 0, 'three-restart: no console errors ' + p._errors.slice(0, 3).join(' | '));
+    await p.close();
+  }
   // 5. free ride + pause
   {
     const p = await open('/?mode=free&autostart=1&bot=1', 'free');

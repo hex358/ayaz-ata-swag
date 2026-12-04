@@ -81,6 +81,7 @@ class App {
     if (this.game) this.game.dispose();
     this.game = new Game(this, this.mode);
     this.pipeline.setView(this.game.scene, this.game.camera);
+    if (this.audio.ready) { this.audio.setAmbience('mountain'); this.audio.duck(false); }
   }
 
   setMode(m) {
@@ -124,6 +125,7 @@ class App {
     this.ui.showTitle(true);
     if (this.audio.ready && !this.userTrack) this.audio.playTrack('dombra');
     this._trackLabel();
+    this.input.clearPressed();
   }
 
   pause() {
@@ -249,7 +251,7 @@ class App {
     dt = Math.min(dt, 1 / 20);
     const input = this.input.read(dt);
 
-    if (this.state === 'title' && input.confirm && !document.activeElement?.closest?.('button')) this.play(this.mode);
+    if (this.state === 'title' && input.confirm && !document.activeElement?.closest?.('button:not(#play)')) this.play(this.mode);
     if ((this.state === 'play') && input.pause) this.pause();
     else if (this.state === 'pause' && input.pause) this.resume();
 
@@ -260,6 +262,7 @@ class App {
     } else if (this.state !== 'pause') {
       this.game.update(dt, this.state === 'play' ? input : { steer: 0, tuck: false, brake: false, flip: 0, jump: false, grab: false });
     }
+    if (this.state !== 'play' || this.game.phase !== 'ride') this.pipeline.grade.uniforms.uSpeed.value *= 0.85;
     this.pipeline.render(dt);
   }
 

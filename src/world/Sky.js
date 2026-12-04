@@ -152,6 +152,10 @@ export class Sky {
   }
 
   setNight(k) { this.night = k; this.uniforms.uNight.value = k; }
+  dispose() {
+    this.scene.remove(this.group);
+    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  }
   setDay(d) { this.day = d; this.uniforms.uDay.value = d; }
 
   update(dt, camera, progress = 0) {

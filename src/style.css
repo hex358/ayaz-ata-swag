@@ -175,7 +175,7 @@ dd { margin: 2px 0 0; font-family: var(--head); font-weight: 700; font-size: 19p
   .mode span { font-size: 13px; }
   .modes { gap: 8px; }
   #title { gap: 14px; }
-  .records { grid-template-columns: 1fr; bottom: auto; top: 18vh; max-height: 60vh; overflow: auto; }
+  .records { grid-template-columns: 1fr; bottom: auto; top: 18vh; max-height: 60vh; overflow: auto; touch-action: pan-y; }
   .clock { font-size: 18px; }
   .score { font-size: 20px; }
   .gifts .g { width: 22px; height: 22px; }

@@ -154,6 +154,10 @@ export class Game {
     if (this.phase === 'ride') this._ride(dt, input);
     else P.update(dt, { steer: 0, tuck: false, brake: false, flip: 0, jump: false, grab: false });
     if (this.phase === 'finish') this._finish(dt);
+    if (this.phase === 'done' && this.mode === 'three' && !this.resultShown && (this.doneT += dt) > 1.8) {
+      this.resultShown = true;
+      this.app.showResult(this._result(true));
+    }
 
     this.world.update(dt, P.s, P.pos);
     this.camRig.update(dt, P);
@@ -439,8 +443,7 @@ export class Game {
     if (e.beam) e.beam.visible = false;
     this.ui.trickLive('');
     // bank whatever chain is running
-    const banked = this.combo.active ? this.combo.base * this.combo.mult : 0;
-    if (banked) { this.score += banked; this.combo.reset(); }
+    this._bankCombo(false);
     this.audio.sfx('doorBell');
     await this.app.enterInterior(h, this._dialogueFor(h));
     // back on the slope, facing the piste, with a push
@@ -471,10 +474,26 @@ export class Game {
     this.phase = 'ride';
   }
 
+  _bankCombo(show = false) {
+    const b = this.combo.bank();
+    if (b) { this.score += b; if (show) this.ui.trickBank(b); }
+    return b;
+  }
+
+  /** stop the rider cleanly (no mid-air pose, no stuck trick label) */
+  _settleRider() {
+    const P = this.player;
+    P.frozen = true;
+    if (P.state !== 'ride') { P.state = 'ride'; P.onGround = true; }
+    P.trick = null; P.grabbing = false;
+    this.ui.trickLive('');
+  }
+
   _dialogueFor(h) {
     const id = h.npcId || h.id;
     let L = [...lines(id)];
-    if (id === 'aigerim') L = L.concat(lines(this.items.carrot ? 'aigerim_carrot' : 'aigerim_nocarrot'));
+    if (this.mode !== 'story') L = L.slice(0, 1); // no puppy hunt or Medeu date outside the story
+    else if (id === 'aigerim') L = L.concat(lines(this.items.carrot ? 'aigerim_carrot' : 'aigerim_nocarrot'));
     return { name: t('npc_' + id), lines: L, voice: h.voice || 1 };
   }
 
@@ -483,15 +502,13 @@ export class Game {
     this.finished = true;
     this.phase = 'finish';
     this.finishT = 0;
-    this.player.frozen = true;
     // glide in and stop right in front of the crowd at the rink
     const sp = this.player.speed;
     this.player.frozenDecel = clamp((sp * sp) / (2 * (STORY.finishS + 26 - this.player.s)), 1.2, 9);
-    if (this.player.state !== 'ride') { this.player.state = 'ride'; this.player.onGround = true; this.player.trick = null; }
-    this.ui.trickLive('');
-    const banked = this.combo.active ? this.combo.base * this.combo.mult : 0;
-    if (banked) { this.score += banked; this.ui.trickBank(banked); this.combo.reset(); }
+    this._settleRider();
+    this._bankCombo(true);
     this.audio.sfx('checkpoint');
+    this.audio.setAmbience('finish');
     const m = this.world.medeu;
     if (m) {
       _v.copy(m.rinkPos).add(new THREE.Vector3(6.5, 4.2, 37));
@@ -538,6 +555,7 @@ export class Game {
       if (this.ffT >= 1) { this.finishStage = 3; this._midnight(true); }
     }
     if (this.finishStage === 3) {
+      if (this.winSfxT > 0 && (this.winSfxT -= dt) <= 0) this.audio.sfx('win');
       this.fwT = (this.fwT || 0) - dt;
       if (this.fwT <= 0 && this.finishT < this.midT + 7) {
         this.fwT = 0.35 + Math.random() * 0.35;
@@ -553,24 +571,24 @@ export class Game {
     this.midT = this.finishT || 0;
     this.audio.sfx('midnightBells');
     this.ui.toast(t('midnight'), 'gold');
-    if (win) setTimeout(() => this.audio.sfx('win'), 600);
+    this.winSfxT = win ? 0.6 : -1;
   }
 
   _timeUp() {
     if (this.mode === 'three') {
       this.phase = 'done';
-      this.player.frozen = true;
-      const banked = this.combo.active ? this.combo.base * this.combo.mult : 0;
-      if (banked) { this.score += banked; this.combo.reset(); }
+      this.doneT = 0; // the result card follows from update(), never from a stale timer
+      this._settleRider();
+      this._bankCombo(true);
       this.audio.sfx('win');
       this.ui.toast(t('result_three'), 'gold');
-      setTimeout(() => this.app.showResult(this._result(true)), 1800);
       return;
     }
     // story: midnight came first
     this.phase = 'finish';
     this.finished = true;
-    this.player.frozen = true;
+    this._settleRider();
+    this._bankCombo(false);
     this.finishT = 0; this.finishStage = 3;
     this.audio.sfx('lose');
     this._midnight(false);
@@ -579,9 +597,9 @@ export class Game {
 
   endFree() {
     this.phase = 'done';
-    this.player.frozen = true;
-    const banked = this.combo.active ? this.combo.base * this.combo.mult : 0;
-    if (banked) { this.score += banked; this.combo.reset(); }
+    this._settleRider();
+    this._bankCombo(false);
+    this.resultShown = true;
     this.app.showResult(this._result(true));
   }
 
@@ -611,6 +629,10 @@ export class Game {
 
   dispose() {
     this.world.dispose();
-    this.scene.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) { /* shared geos are cached in models */ } });
+    this.sky.dispose();
+    this.fx.dispose();
+    this.tracks.mesh.geometry.dispose(); this.tracks.mesh.material.dispose();
+    if (this.sun.shadow.map) this.sun.shadow.map.dispose();
+    this.sun.dispose();
   }
 }

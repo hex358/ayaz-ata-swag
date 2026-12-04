@@ -81,16 +81,19 @@ export class Combo {
     return lost;
   }
 
+  /** end the chain now: remember the best, reset, return the points */
+  bank() {
+    if (!this.active) return 0;
+    const total = this.base * this.mult;
+    if (total > this.best.points) this.best = { points: total, label: this.names.slice(0, 4).join(' + ') };
+    this.reset();
+    return total;
+  }
+
   /** returns banked points when a chain ends */
   update(dt) {
     if (!this.active) return 0;
     this.timer -= dt;
-    if (this.timer <= 0) {
-      const total = this.base * this.mult;
-      if (total > this.best.points) this.best = { points: total, label: this.names.slice(0, 4).join(' + ') };
-      this.reset();
-      return total;
-    }
-    return 0;
+    return this.timer <= 0 ? this.bank() : 0;
   }
 }

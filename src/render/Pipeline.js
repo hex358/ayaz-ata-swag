@@ -96,7 +96,7 @@ export class Pipeline {
   }
 
   pixelScale() {
-    if (this.pixelMode === 'fine') return 1 / Math.min(window.devicePixelRatio || 1, 1.5);
+    if (this.pixelMode === 'fine') return Math.max(1, window.innerHeight / 1080);
     const h = window.innerHeight;
     return Math.max(1, Math.min(4, Math.floor(h / 330)));
   }

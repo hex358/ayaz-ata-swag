@@ -41,7 +41,7 @@ export class UI {
           <button class="pill ui-hit" id="recbtn"><span data-t="records"></span></button>
         </div>
         <p class="hint" id="controls"></p>
-        <div class="records card" id="records" hidden></div>
+        <div class="records card ui-hit" id="records" hidden></div>
       </section>
 
       <section id="hud" class="hud" hidden>
@@ -94,7 +94,7 @@ export class UI {
 
   _bind() {
     const h = this.h;
-    const click = (id, f) => this.$(id).addEventListener('click', (e) => { e.stopPropagation(); h.click?.(); f(); });
+    const click = (id, f) => this.$(id).addEventListener('click', (e) => { e.stopPropagation(); e.currentTarget.blur(); h.click?.(); f(); });
     click('play', () => h.onPlay(this.mode));
     click('mprev', () => h.onMusic(-1)); click('mnext', () => h.onMusic(1));
     click('pmprev', () => h.onMusic(-1)); click('pmnext', () => h.onMusic(1));
