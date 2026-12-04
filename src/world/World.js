@@ -5,13 +5,15 @@ import { PAL, mat, glow } from './palette.js';
 import * as M from './models.js';
 import { SEG } from './Level.js';
 import { mulberry32, clamp, smooth, vnoise } from './Track.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spruceParts, createRealSpruce, SPRUCE_H, treeParts, createTree } from './Trees.js';
-import { MAPS } from './maps.js';
+import { MAPS, zoneAt } from './maps.js';
 
 const CHUNK = 60;
 const AHEAD = 460;
 const BEHIND = 70;
 const TREE_CAP = 1400;
+const SCRUB_CAP = 1400;
 
 const _n = new THREE.Vector3();
 const _v = new THREE.Vector3();
@@ -35,6 +37,64 @@ function beamTexture() {
   gr.addColorStop(0, 'rgba(255,205,120,0.55)'); gr.addColorStop(0.4, 'rgba(255,190,100,0.18)'); gr.addColorStop(1, 'rgba(255,180,90,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+
+const hexCss = (c) => '#' + new THREE.Color(c).getHexString();
+
+/** A facade of windows on a transparent canvas: warm lit panes and a few dark ones. */
+function windowsTexture(cols, rows, seed, lit = 0.74, tall = false) {
+  const rnd = mulberry32(seed);
+  const cw = 32, ch = tall ? 64 : 40;
+  const c = document.createElement('canvas'); c.width = cols * cw; c.height = rows * ch;
+  const g = c.getContext('2d');
+  const warm = hexCss(PAL.windowGlow), warm2 = hexCss(PAL.lantern), dark = hexCss(PAL.uiNight);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const r = rnd();
+    g.fillStyle = r < lit ? (r < lit * 0.22 ? warm2 : warm) : dark;
+    g.fillRect(i * cw + 5, j * ch + 6, cw - 10, ch - 13);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** Text on a blue LED board (the info screen at the mid-station). */
+function ledTexture(lines) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = hexCss(PAL.uiNight); g.fillRect(0, 0, 512, 256);
+  g.fillStyle = hexCss(PAL.garlandC);
+  for (let y = 4; y < 256; y += 8) for (let x = 4; x < 512; x += 8) { g.globalAlpha = 0.08; g.fillRect(x, y, 4, 4); }
+  g.globalAlpha = 1; g.fillStyle = hexCss(PAL.uiInk); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const n = lines.length, size = Math.min(92, Math.floor(200 / n));
+  g.font = `800 ${size}px "Unbounded Variable", "Nunito Variable", system-ui, sans-serif`;
+  lines.forEach((l, i) => g.fillText(l, 256, 128 + (i - (n - 1) / 2) * size * 1.15, 480));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** Low juniper bush (instanced): three squashed, jittered blobs, very dark green, a dusting of snow. */
+function juniperGeometry() {
+  const rnd = mulberry32(55);
+  const parts = [];
+  const dark = new THREE.Color(PAL.juniper), light = new THREE.Color(PAL.spruceDark), snow = new THREE.Color(PAL.snow);
+  for (let i = 0; i < 4; i++) {
+    let g = new THREE.IcosahedronGeometry(0.55 + rnd() * 0.35, 1);
+    g = g.toNonIndexed();
+    const p = g.attributes.position;
+    const col = [];
+    for (let q = 0; q < p.count; q++) {
+      p.setXYZ(q, p.getX(q) * 1.1 + (rnd() - 0.5) * 0.2, p.getY(q) * 0.85 + (rnd() - 0.5) * 0.12, p.getZ(q) * 1.1 + (rnd() - 0.5) * 0.2);
+      const top = p.getY(q) > 0.3;
+      const c = top && rnd() < 0.5 ? snow : dark.clone().lerp(light, 0.3 + rnd() * 0.5);
+      col.push(c.r, c.g, c.b);
+    }
+    g.translate((rnd() - 0.5) * 1.2, 0.38 + rnd() * 0.2, (rnd() - 0.5) * 1.0);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    parts.push(g);
+  }
+  const m = mergeGeometries(parts); m.computeVertexNormals();
+  parts.forEach((g) => g.dispose());
+  return m;
 }
 
 /** A mine headframe (копёр): two slanted steel legs, a sheave wheel, a red star, the shaft house. */
@@ -174,9 +234,24 @@ export class World {
     // gondola: cabins pool
     this.cabins = [];
     for (let i = 0; i < 9; i++) { const c = M.createGondolaCabin(); this.root.add(c); this.cabins.push(c); }
-    this.cableMat = new THREE.LineBasicMaterial({ color: 0x23262e });
+    this.cableMat = new THREE.LineBasicMaterial({ color: PAL.pole });
     this.forestDirty = true;
     this.postGeo = new THREE.CylinderGeometry(0.12, 0.16, 5.8, 6); this.postGeo.translate(0, 2.9, 0);
+
+    // real-place maps: an explicit pylon line, juniper scrub, set pieces
+    const G = map.gondola;
+    this.pylons = G && G.pylons ? G.pylons.slice().sort((a, b) => a - b) : null;
+    this.tallPylons = new Set((G && G.tall) || []);
+    this._towerCache = new Map();
+    if (map.scrub) {
+      this.scrubGeo = juniperGeometry();
+      this.scrubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true });
+      this.scrubSet = new THREE.InstancedMesh(this.scrubGeo, this.scrubMat, SCRUB_CAP);
+      this.scrubSet.count = 0; this.scrubSet.frustumCulled = false; this.scrubSet.receiveShadow = true;
+      this.root.add(this.scrubSet);
+    }
+    this.setTemplates = new Map(); // built once per World, cloned on spawn
+    this.setGeos = []; this.setTex = []; this.setMats = [];
   }
 
   // ---------------------------------------------------------------- terrain
@@ -184,9 +259,21 @@ export class World {
     const tr = this.track;
     const s0 = ci * CHUNK;
     const us = [];
-    for (let u = -140; u < -50; u += 6) us.push(u);
-    for (let u = -50; u < 50; u += 1.6) us.push(u);
-    for (let u = 50; u <= 140; u += 6) us.push(u);
+    if (tr.prof) {
+      // real-place maps: the fine grid follows the piste (a 140 m bowl at the top, a road low down)
+      let wMax = 0;
+      for (let s = s0; s <= s0 + CHUNK; s += 10) { const [wl, wr] = tr.halfWidths(s); wMax = Math.max(wMax, wl, wr); }
+      const fine = Math.max(50, Math.ceil(wMax + 16)), step = fine > 64 ? 2 : 1.6, outer = fine + 95;
+      for (let u = -outer; u < -fine; u += 6) us.push(u);
+      for (let u = -fine; u < fine; u += step) us.push(u);
+      for (let u = fine; u <= outer; u += 6) us.push(u);
+    } else {
+      for (let u = -140; u < -50; u += 6) us.push(u);
+      for (let u = -50; u < 50; u += 1.6) us.push(u);
+      for (let u = 50; u <= 140; u += 6) us.push(u);
+    }
+    const SCREE = this.map.scree, THIN = this.map.thinSnow;
+    const cTalgar = new THREE.Color(PAL.talgarRock), cEarth = new THREE.Color(PAL.earth);
     const rows = [];
     for (let s = s0; s <= s0 + CHUNK + 0.01; s += 2) rows.push(s);
     const nu = us.length, nr = rows.length;
@@ -217,6 +304,20 @@ export class World {
           const rk = smooth(0.82, 0.62, n.y) * smooth(0.45, 0.62, vnoise(x * 0.05 + 7, s * 0.05));
           tmp.lerp(n1 > 0.5 ? cRock : cRockD, rk);
         }
+        if (off > 2 && SCREE) {
+          // scree bands: grey streaks down the fall line on the Talgar banks
+          const zk = zoneAt(SCREE, s, u < 0 ? 1 : 2);
+          if (zk > 0) {
+            const band = 0.5 + 0.5 * Math.sin(u * 0.3 + 7 * vnoise(u * 0.035 + 5, s * 0.006));
+            const sk = smooth(0.4, 0.75, band) * (0.5 + 0.5 * vnoise(x * 0.12, s * 0.025)) * smooth(1.5, 7, off) * zk;
+            if (sk > 0) tmp.lerp(n1 > 0.42 ? cTalgar : cRockD, sk * 0.95);
+          }
+        }
+        if (off > 4 && THIN) {
+          // low down the snow is thin: brown ground shows through in patches
+          const tk = zoneAt(THIN, s, 1);
+          if (tk > 0) tmp.lerp(cEarth, smooth(0.57, 0.72, vnoise(x * 0.045 + 3.3, s * 0.045)) * smooth(4, 14, off) * tk * 0.7);
+        }
         col[k * 3] = tmp.r; col[k * 3 + 1] = tmp.g; col[k * 3 + 2] = tmp.b;
         uv[k * 2] = u; uv[k * 2 + 1] = pisteK; // lateral offset + how much it is groomed piste
         k++;
@@ -243,12 +344,17 @@ export class World {
     const tr = this.track;
     const rnd = mulberry32(tr.seed * 131 + ci * 7907);
     const s0 = ci * CHUNK;
-    const trees = [], rocks = [], colliders = [];
-    const N = Math.round(78 * this.quality * (this.map.trees.density ?? 1));
+    const trees = [], rocks = [], colliders = [], scrub = [];
+    const Z = this.map.trees.zones;
+    const L = this.level;
+    const dMax = Z ? Math.max(L.treesAt(s0), L.treesAt(s0 + CHUNK * 0.5), L.treesAt(s0 + CHUNK)) : 1;
+    const N = Math.round(78 * this.quality * (Z ? dMax : (this.map.trees.density ?? 1)));
+    const sets = Z ? this._setFootprints() : null;
     for (let i = 0; i < N; i++) {
       const s = s0 + rnd() * CHUNK;
       const side = rnd() < 0.5 ? -1 : 1;
       const dist = 2.5 + Math.pow(rnd(), 1.5) * 95;
+      if (Z && rnd() * dMax > L.treesAt(s, side)) continue; // tree line, Professor's forest on the left
       const [wl, wr] = tr.halfWidths(s);
       const u = side > 0 ? wr + dist : -(wl + dist);
       const x = tr.cx(s) + u;
@@ -257,6 +363,7 @@ export class World {
       for (const h of this.level.houses) {
         if (Math.abs(h.s - s) < 40 && Math.hypot(h.x - x, h.s - s) < 16) { blocked = true; break; }
       }
+      if (sets) for (const f of sets) if (Math.abs(f.s - s) < f.r + 4 && Math.hypot(f.x - x, f.s - s) < f.r) { blocked = true; break; }
       if (blocked) continue;
       const y = tr.terrainY(x, s) - 0.3;
       const sc = (5.5 + rnd() * 8) / 8;
@@ -269,7 +376,75 @@ export class World {
         rocks.push({ x: rx, y: tr.terrainY(rx, rsS) - 0.2, z: -rsS, sc: rs, rot: rnd() * 6.28 });
       }
     }
-    return { trees, rocks, colliders };
+    if (Z) this._realPlaceForest(ci, rnd, trees, rocks, colliders, scrub);
+    return { trees, rocks, colliders, scrub };
+  }
+
+  /** fork-island spruces, rock outcrops on the scree banks, juniper scrub (real-place maps) */
+  _realPlaceForest(ci, rnd, trees, rocks, colliders, scrub) {
+    const tr = this.track;
+    const s0 = ci * CHUNK, s1 = s0 + CHUNK;
+    const fin = this.level.finishS;
+    // dense spruce on the ridge islands between the fork lanes; every tree blocks
+    const per10 = (this.map.trees.islands ?? 1.5) * this.quality;
+    for (const f of tr.forks) {
+      const a = Math.max(s0, f.s0 + 16), b = Math.min(s1, f.s1 - 24);
+      if (b <= a) continue;
+      const n = Math.round(((b - a) / 10) * per10);
+      for (let k = 0; k < n; k++) {
+        const s = a + rnd() * (b - a);
+        const hw = tr.islandHW(f, s);
+        const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
+        if (hw < 2.2) continue;
+        const x = tr.cx(s) + tr.islandU(f, s) + (r1 * 2 - 1) * hw * 0.55;
+        const y = tr.terrainY(x, s) - 0.3;
+        const sc = (5 + r2 * 7.5) / 8 * Math.min(1, hw / 5);
+        trees.push({ x, y, z: -s, sc, rot: r3 * 6.28, v: Math.floor(r4 * 3) });
+        colliders.push({ x, z: -s, s, r: 0.75 * sc + 0.25, solid: true, kind: 'tree', top: y + sc * 8 });
+      }
+    }
+    // rock outcrops on the scree banks of the Talgar bowl (big ones further out)
+    if (this.map.scree) {
+      const kL = Math.max(zoneAt(this.map.scree, s0, 1), zoneAt(this.map.scree, s1, 1));
+      const kR = Math.max(zoneAt(this.map.scree, s0, 2), zoneAt(this.map.scree, s1, 2));
+      const n = Math.round(22 * Math.max(kL, kR) * this.quality);
+      for (let k = 0; k < n; k++) {
+        const s = s0 + rnd() * CHUNK;
+        const side = rnd() * (kL + kR) < kL ? -1 : 1;
+        const dist = 3 + Math.pow(rnd(), 1.3) * 75;
+        const r5 = rnd(), r6 = rnd();
+        const [wl, wr] = tr.halfWidths(s);
+        if (this.level.nearHouse(s, 40)) continue;
+        const x = tr.cx(s) + (side > 0 ? wr + dist : -(wl + dist));
+        const sc = 1.2 + r5 * 1.8 + dist * 0.04;
+        rocks.push({ x, y: tr.terrainY(x, s) - 0.12 * sc, z: -s, sc, rot: r6 * 6.28 });
+        if (dist < 14) colliders.push({ x, z: -s, s, r: sc * 0.85, solid: true, kind: 'rock', top: tr.terrainY(x, s) + sc * 1.1 });
+      }
+    }
+    // low juniper scrub along the upper Asiada edges (no colliders: you just brush through)
+    if (this.map.scrub && this.scrubSet) {
+      const k = Math.max(zoneAt(this.map.scrub, s0, 1), zoneAt(this.map.scrub, s1, 1));
+      const n = Math.round(46 * k * this.quality);
+      for (let q = 0; q < n; q++) {
+        const s = s0 + rnd() * CHUNK;
+        const side = rnd() < 0.65 ? 1 : -1;
+        const dist = 0.5 + Math.pow(rnd(), 1.4) * 34;
+        const r7 = rnd(), r8 = rnd();
+        if (rnd() > zoneAt(this.map.scrub, s, 1)) continue;
+        if (fin !== undefined && s > fin - 40) continue;
+        const [wl, wr] = tr.halfWidths(s);
+        const x = tr.cx(s) + (side > 0 ? wr + dist : -(wl + dist));
+        scrub.push({ x, y: tr.terrainY(x, s) - 0.05, z: -s, sc: 0.6 + r7 * 0.9, rot: r8 * 6.28 });
+      }
+    }
+  }
+
+  /** where the set pieces stand (trees keep out) */
+  _setFootprints() {
+    if (this._footprints) return this._footprints;
+    const R = { midstation: 30, hotel: 33, gondolastation: 22, liftstation: 12, restaurant: 10, lifttower: 4 };
+    this._footprints = this.level.fixed.filter((it) => it.type === 'set').map((it) => ({ x: it.x, s: it.s, r: R[it.kind] || 10 }));
+    return this._footprints;
   }
 
   _rebuildForestInstances() {
@@ -308,23 +483,44 @@ export class World {
       for (const im of this.farSets[v]) { im.count = Math.min(far[v], TREE_CAP); im.instanceMatrix.needsUpdate = true; }
     }
     for (const im of this.rockSet) { im.count = rc; im.instanceMatrix.needsUpdate = true; }
+    if (this.scrubSet) {
+      let sc = 0;
+      for (const ch of this.chunks.values()) for (const b of ch.scrub || []) {
+        if (sc >= SCRUB_CAP) break;
+        _q.setFromAxisAngle(_up, b.rot); _s.set(b.sc, b.sc * 0.9, b.sc);
+        _m4.compose(_v.set(b.x, b.y, b.z), _q, _s);
+        this.scrubSet.setMatrixAt(sc++, _m4);
+      }
+      this.scrubSet.count = sc; this.scrubSet.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** pylon positions (s) of the gondola line between s0 and s1 */
+  _pylonList(s0, s1) {
+    const fin = this.level.finishS;
+    const out = [];
+    if (this.pylons) {
+      for (const ts of this.pylons) if (ts >= s0 && ts <= s1 && !(fin !== undefined && ts > fin - 25)) out.push(ts);
+      return out;
+    }
+    for (let k = Math.floor(s0 / 180); k <= Math.ceil(s1 / 180); k++) {
+      const ts = k * 180;
+      if (ts < 40) continue;
+      if (fin !== undefined && ts > fin - 30) continue;
+      out.push(ts);
+    }
+    return out;
   }
 
   _buildGondola(ci) {
-    // towers every 180 m on the left, cable between them
-    const tr = this.track;
+    // towers along the left of the run (real pylon spacing on real-place maps), cable between them
     const group = new THREE.Group();
     const s0 = ci * CHUNK, s1 = s0 + CHUNK;
-    const towers = [];
-    for (let k = Math.floor(s0 / 180) - 1; k <= Math.ceil(s1 / 180) + 1; k++) {
-      const ts = k * 180;
-      if (ts < 40) continue;
-      if (this.level.finishS !== undefined && ts > this.level.finishS - 30) continue;
-      towers.push(this.towerPos(ts));
-    }
+    const towers = this._pylonList(s0 - 700, s1 + 700).map((ts) => this.towerPos(ts));
+    const station = this.pylons ? this.pylons[0] : null;
     for (const p of towers) {
-      if (p.s >= s0 && p.s < s1) {
-        const t = M.createGondolaTower(14);
+      if (p.s >= s0 && p.s < s1 && p.s !== station) {
+        const t = M.createGondolaTower(p.h);
         t.position.set(p.x, p.ground, -p.s);
         group.add(t);
       }
@@ -334,10 +530,11 @@ export class World {
     for (let i = 0; i < towers.length - 1; i++) {
       const a = towers[i], b = towers[i + 1];
       if (a.s < s0 || a.s >= s1) continue;
+      const steps = Math.max(10, Math.round((b.s - a.s) / 18));
       for (const lane of [-2.25, 2.25]) {
         let prev = null;
-        for (let f = 0; f <= 1.0001; f += 0.1) {
-          const p = this.cableAt(a.s + (b.s - a.s) * f, lane);
+        for (let k = 0; k <= steps; k++) {
+          const p = this.cableAt(a.s + (b.s - a.s) * (k / steps), lane);
           if (prev) pts.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
           prev = p;
         }
@@ -365,18 +562,34 @@ export class World {
   }
 
   towerPos(ts) {
+    const hit = this._towerCache.get(ts);
+    if (hit) return hit;
     const tr = this.track;
     const u = -(tr.halfWidthBase(ts) + 13);
     const x = tr.cx(ts) + u;
     const ground = tr.terrainY(x, ts);
-    return { s: ts, x, ground, top: ground + 14.2 };
+    const isStation = this.pylons && ts === this.pylons[0];
+    const h = this.tallPylons.has(ts) ? 22 : 14;
+    const p = { s: ts, x, ground, h, top: ground + (isStation ? 9.5 : h + 0.2) };
+    if (this._towerCache.size > 400) this._towerCache.clear();
+    this._towerCache.set(ts, p);
+    return p;
   }
 
   cableAt(s, lane = 0) {
-    const k = Math.floor(s / 180);
-    const a = this.towerPos(Math.max(180, k * 180)), b = this.towerPos(Math.max(360, (k + 1) * 180));
-    const f = clamp((s - a.s) / (b.s - a.s), 0, 1);
-    const sag = 3.2 * 4 * f * (1 - f);
+    let a, b;
+    if (this.pylons) {
+      const P = this.pylons;
+      let i = 0;
+      while (i < P.length - 2 && s >= P[i + 1]) i++;
+      a = this.towerPos(P[i]); b = this.towerPos(P[i + 1]);
+    } else {
+      const k = Math.floor(s / 180);
+      a = this.towerPos(Math.max(180, k * 180)); b = this.towerPos(Math.max(360, (k + 1) * 180));
+    }
+    const span = b.s - a.s;
+    const f = clamp((s - a.s) / span, 0, 1);
+    const sag = 3.2 * Math.max(1, (span / 180) * (span / 180)) * 4 * f * (1 - f);
     return { x: a.x + (b.x - a.x) * f + lane, y: a.top + (b.top - a.top) * f - sag, z: -s };
   }
 
@@ -400,6 +613,7 @@ export class World {
     for (const it of items) {
       const e = this._spawn(it);
       if (e) { list.push(e); this.entities.push(e); }
+      if (e && e.colliders) for (const c of e.colliders) { list.push(c); this.entities.push(c); }
     }
     // lanterns along the piste edges every 45 m (cosy evening skiing)
     for (let s = i * SEG + 20; s < (i + 1) * SEG; s += 45) {
@@ -409,6 +623,14 @@ export class World {
       if (this.level.nearHouse(s, 30)) continue;
       const u = side > 0 ? wr + 1.8 : -(wl + 1.8);
       const e = this._spawn({ type: 'lantern', s, u });
+      if (e) { list.push(e); this.entities.push(e); }
+    }
+    // fork islands: a lantern on the island edge every 100 m (sides alternate) marks the lanes
+    for (const f of tr.forks) {
+      const s = i * SEG + 50;
+      const hw = tr.islandHW(f, s);
+      if (hw < 4.5) continue;
+      const e = this._spawn({ type: 'lantern', s, u: tr.islandU(f, s) + (i % 2 ? 1 : -1) * (hw + 0.4) });
       if (e) { list.push(e); this.entities.push(e); }
     }
     // Karaganda: mine headframes stand beside the run
@@ -428,7 +650,8 @@ export class World {
     if (i % 2 === 1 && i > 0) {
       const sG = i * SEG + 70;
       const fin = this.level.finishS;
-      if (!this.level.nearHouse(sG, 45) && !(fin !== undefined && sG > fin - 80)) {
+      const [gwl, gwr] = tr.halfWidths(sG);
+      if (!this.level.nearHouse(sG, 45) && !(fin !== undefined && sG > fin - 80) && gwl + gwr < 64) {
         const [wl, wr] = tr.halfWidths(sG);
         const c = tr.cx(sG);
         const xL = c - wl - 1.2, xR = c + wr + 1.2;
@@ -552,9 +775,10 @@ export class World {
       case 'sign': {
         const txt = this.t(it.key);
         o = M.createSign(txt.split('\n'), { arrow: it.arrow || null });
-        o.scale.setScalar(1.6);
+        o.scale.setScalar(it.big ? 2.3 : 1.6);
         e.r = 0; // never blocks
-        o.rotation.y = it.u > 0 ? -0.35 : 0.35;
+        o.rotation.y = it.face !== undefined ? it.face : it.u > 0 ? -0.35 : 0.35;
+        if (it.big) o.traverse((m) => { if (m.isMesh) m.castShadow = false; });
         break;
       }
       case 'gate': {
@@ -578,6 +802,7 @@ export class World {
         this.root.add(beam); e.extra.push(beam);
         break;
       }
+      case 'set': return this._spawnSet(it);
       case 'house': return this._spawnHouse(it.house);
       case 'medeu': return this._spawnMedeu(it);
       default: return null;
@@ -794,6 +1019,250 @@ export class World {
     return e;
   }
 
+  // ---------------------------------------------------------------- set pieces (real places)
+  _geo(geo) { this.setGeos.push(geo); return geo; }
+  _box(g, w, h, d, m, x, y, z, ry = 0, rx = 0) {
+    const o = new THREE.Mesh(this._geo(new THREE.BoxGeometry(w, h, d)), m);
+    o.position.set(x, y, z); o.rotation.set(rx, ry, 0); g.add(o); return o;
+  }
+  /** glowing window grid on a plane (MeshBasic, picked up by bloom) */
+  _windows(g, w, h, x, y, z, ry, cols, rows, seed, lit = 0.74, tall = false) {
+    const tex = windowsTexture(cols, rows, seed, lit, tall); this.setTex.push(tex);
+    const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, toneMapped: false, color: new THREE.Color(1.7, 1.7, 1.7) });
+    this.setMats.push(m);
+    const o = new THREE.Mesh(this._geo(new THREE.PlaneGeometry(w, h)), m);
+    o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o;
+  }
+  /** gable roof with snow; ridge along local X over an L x D footprint */
+  _roof(g, L, D, y, rise, roofMat, gableMat) {
+    const half = D / 2, len = Math.hypot(half, rise) + 0.9, a = Math.atan2(rise, half);
+    for (const sz of [-1, 1]) {
+      // panel centre sits half-way up the slope; rotate about X so it falls toward ±Z
+      this._box(g, L + 1.4, 0.4, len, roofMat, 0, y + rise / 2, sz * half / 2, 0, sz * a);
+      this._box(g, L + 1.2, 0.3, len - 0.4, mat(PAL.snow), 0, y + rise / 2 + 0.34 * Math.cos(a), sz * (half / 2 + 0.34 * Math.sin(a)), 0, sz * a);
+    }
+    const sh = new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, rise)]);
+    const geo = this._geo(new THREE.ExtrudeGeometry(sh, { depth: 0.4, bevelEnabled: false }));
+    geo.rotateY(Math.PI / 2);
+    for (const sx of [-1, 1]) { const o = new THREE.Mesh(geo, gableMat); o.position.set(sx * (L / 2) - 0.2, y, 0); g.add(o); }
+  }
+  _canopy(g, w, d, x, y, z, ry = 0) {
+    // orange sponsor canopy over dark-red railings, like the real lift stations
+    const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = ry; g.add(c);
+    this._box(c, w, 0.35, d, mat(PAL.canopy), 0, 3.6, 0, 0, -0.08);
+    this._box(c, w - 0.2, 0.12, d - 0.2, mat(PAL.snow), 0, 3.85, 0, 0, -0.08);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this._box(c, 0.18, 3.5, 0.18, mat(PAL.rockDark), sx * (w / 2 - 0.3), 1.75, sz * (d / 2 - 0.3));
+    for (const sz of [-1, 1]) this._box(c, w - 0.6, 0.1, 0.1, mat(PAL.roofRed), 0, 1.05, sz * (d / 2 - 0.3));
+    this._box(c, 0.1, 0.1, d - 0.6, mat(PAL.roofRed), -(w / 2 - 0.3), 1.05, 0);
+    return c;
+  }
+  _bullWheel(g, x, y, z, r = 2.6) {
+    const o = new THREE.Mesh(this._geo(new THREE.TorusGeometry(r, 0.22, 6, 20)), mat(PAL.silver));
+    o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o);
+    this._box(g, r * 2, 0.25, 0.25, mat(PAL.rock), x, y, z);
+    this._box(g, 0.25, 0.25, r * 2, mat(PAL.rock), x, y, z);
+  }
+  _put(g, obj, x, y, z, ry = 0, sc = 1) { obj.position.set(x, y, z); obj.rotation.y = ry; obj.scale.multiplyScalar(sc); g.add(obj); return obj; }
+
+  /** merge a built group into one mesh per material (few draw calls, no shadow casting) */
+  _bake(root) {
+    root.updateMatrixWorld(true);
+    const buckets = new Map();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      geo.applyMatrix4(o.matrixWorld);
+      for (const n of Object.keys(geo.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') geo.deleteAttribute(n);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+      geo.clearGroups();
+      if (!buckets.has(o.material)) buckets.set(o.material, []);
+      buckets.get(o.material).push(geo);
+    });
+    const out = new THREE.Group();
+    for (const [m, list] of buckets) {
+      const geo = mergeGeometries(list, false);
+      list.forEach((q) => q.dispose());
+      this.setGeos.push(geo);
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = false; mesh.receiveShadow = !m.isMeshBasicMaterial;
+      out.add(mesh);
+    }
+    return out;
+  }
+
+  _setTemplate(kind, it) {
+    const key = kind + (it.roof || '');
+    if (this.setTemplates.has(key)) return this.setTemplates.get(key);
+    const g = new THREE.Group();
+    const T = (k) => this.t(k).split('\n');
+    const stone = mat(PAL.stone), wood = mat(PAL.wood), woodD = mat(PAL.woodDark), woodL = mat(PAL.woodLight);
+    if (kind === 'hotel') {
+      // Shymbulak Resort Hotel: stone base, timber floors, balconies, a grid of warm windows
+      const L = 46, D = 15, F = 4.2, H = 12.6;
+      this._box(g, L, F, D, stone, 0, F / 2, 0);
+      this._box(g, L - 0.6, H, D - 0.6, wood, 0, F + H / 2, 0);
+      for (let k = 1; k <= 3; k++) for (const sz of [-1, 1]) this._box(g, L - 0.3, 0.3, 0.25, woodD, 0, F + k * 3.15, sz * (D / 2 - 0.2));
+      for (let x = -L / 2 + 0.5; x <= L / 2 - 0.4; x += 7.5) this._box(g, 0.5, H, 0.35, woodD, x, F + H / 2, D / 2 - 0.1);
+      this._windows(g, L - 3, H - 0.6, 0, F + H / 2, D / 2 + 0.06, 0, 15, 4, 11, 0.78);
+      this._windows(g, D - 3, H - 0.6, L / 2 + 0.06, F + H / 2, 0, Math.PI / 2, 4, 4, 12, 0.7);
+      this._windows(g, D - 3, H - 0.6, -L / 2 - 0.06, F + H / 2, 0, -Math.PI / 2, 4, 4, 13, 0.7);
+      this._windows(g, L - 8, 2.6, -2, 2.1, D / 2 + 0.06, 0, 10, 1, 14, 0.95, true);
+      for (let k = 1; k <= 4; k++) {
+        const y = F + (k - 1) * 3.15 + 0.15;
+        this._box(g, L - 4, 0.22, 1.6, woodD, 0, y, D / 2 + 0.8);
+        this._box(g, L - 4.2, 0.12, 1.5, mat(PAL.snow), 0, y + 0.16, D / 2 + 0.8);
+        this._box(g, L - 4, 0.9, 0.08, woodD, 0, y + 0.6, D / 2 + 1.58);
+      }
+      this._roof(g, L, D, F + H, 6.2, mat(PAL.rockDark), woodL);
+      const disc = this._geo(new THREE.CircleGeometry(1.1, 16));
+      for (const sx of [-1, 1]) {
+        const c = new THREE.Mesh(disc, glow(PAL.windowGlow, 1.6));
+        c.position.set(sx * (L / 2 + 0.25), F + H + 2.4, 0); c.rotation.y = sx * Math.PI / 2; g.add(c);
+      }
+      this._box(g, 1.2, 4, 1.2, stone, 12, F + H + 4.5, -2.5);
+      this._box(g, 1.3, 0.3, 1.3, mat(PAL.snow), 12, F + H + 6.6, -2.5);
+      // entrance with a warm door and a canopy
+      this._box(g, 7, 0.35, 3.4, woodD, 8, 3.7, D / 2 + 1.7);
+      this._box(g, 6.8, 0.15, 3.2, mat(PAL.snow), 8, 3.95, D / 2 + 1.7);
+      for (const sx of [-1, 1]) this._box(g, 0.3, 3.6, 0.3, woodD, 8 + sx * 3.2, 1.8, D / 2 + 3.2);
+      this._box(g, 2.4, 2.8, 0.12, glow(PAL.windowGlow, 1.5), 8, 1.4, D / 2 + 0.08);
+      g.add(M.createStringLights([[-L / 2, F + H - 0.1, D / 2 + 0.75], [0, F + H - 0.1, D / 2 + 0.75], [L / 2, F + H - 0.1, D / 2 + 0.75]]));
+      this._put(g, M.createSign(T('sign_hotel'), {}), -12, 0, D / 2 + 5, 0, 2.2);
+      for (const x of [-20, -4, 14]) this._put(g, M.createLantern(), x, 0, D / 2 + 4.5);
+    } else if (kind === 'midstation') {
+      // the N2 cluster: S.N.e.G hotel & restaurant, a glass café, the Combi station, a 2850 m board
+      const L = 20, D = 12;
+      this._box(g, L, 3.6, D, stone, -4, 1.8, 0);
+      this._box(g, L - 0.6, 6.4, D - 0.6, woodD, -4, 3.6 + 3.2, 0);
+      this._windows(g, L - 2.5, 5.4, -4, 6.8, D / 2 + 0.06, 0, 9, 2, 21, 0.8);
+      this._windows(g, L - 3, 2.4, -4, 1.9, D / 2 + 0.06, 0, 8, 1, 22, 0.95, true);
+      this._windows(g, D - 3, 5.4, -4 + L / 2 + 0.06, 6.8, 0, Math.PI / 2, 5, 2, 23, 0.7);
+      const roofG = new THREE.Group(); roofG.position.x = -4; g.add(roofG);
+      this._roof(roofG, L, D, 10, 4.6, mat(PAL.roofGreen), woodL);
+      // glass café pavilion over the gorge
+      this._box(g, 10, 0.5, 9, stone, 12, 0.25, 1);
+      this._box(g, 10, 0.4, 9, woodD, 12, 4.4, 1);
+      this._box(g, 9.8, 0.3, 8.8, mat(PAL.snow), 12, 4.75, 1);
+      this._windows(g, 9.4, 3.6, 12, 2.4, 5.55, 0, 6, 1, 24, 1, true);
+      this._windows(g, 8.4, 3.6, 17.05, 2.4, 1, Math.PI / 2, 5, 1, 25, 1, true);
+      for (const [x, z] of [[7.2, 5.4], [16.8, 5.4], [7.2, -3.4], [16.8, -3.4]]) this._box(g, 0.25, 4, 0.25, woodD, x, 2.2, z);
+      // Combi-1 top / Combi-2 bottom station behind, with the bull-wheel and the orange canopy
+      this._box(g, 12, 6, 9, mat(PAL.rock), 4, 3, -13);
+      this._box(g, 12.6, 0.4, 9.6, mat(PAL.snow), 4, 6.2, -13);
+      this._bullWheel(g, 10.5, 6.6, -13, 3);
+      this._canopy(g, 9, 4.5, 4, 0, -6.5);
+      // LED info screen and the height board
+      const led = ledTexture(T('sign_midstation')); this.setTex.push(led);
+      const lm = new THREE.MeshBasicMaterial({ map: led, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5) }); this.setMats.push(lm);
+      for (const sx of [-1, 1]) this._box(g, 0.2, 3.2, 0.2, mat(PAL.pole), -17 + sx * 2, 1.6, 9);
+      this._box(g, 4.8, 2.6, 0.25, mat(PAL.pole), -17, 4.1, 9);
+      const scr = new THREE.Mesh(this._geo(new THREE.PlaneGeometry(4.5, 2.25)), lm); scr.position.set(-17, 4.1, 9.14); g.add(scr);
+      this._put(g, M.createSign(T('sign_midstation'), {}), -9, 0, 10.5, 0.15, 2.4);
+      g.add(M.createStringLights([[-14, 9.9, D / 2 + 0.6], [-4, 9.9, D / 2 + 0.6], [6, 9.9, D / 2 + 0.6]]));
+      for (const x of [-20, -2, 8]) this._put(g, M.createLantern(), x, 0, 8.5);
+    } else if (kind === 'gondolastation') {
+      // the Medeu gondola top station at the base: concrete, steel and glass; the cable leaves downhill (+X)
+      const L = 26, D = 14;
+      this._box(g, L, 3, D, stone, 0, 1.5, 0);
+      this._box(g, L - 1, 6.5, D - 1, mat(PAL.rockDark), -1, 3 + 3.25, 0);
+      this._windows(g, L - 4, 5, -1, 6.2, D / 2 - 0.44, 0, 12, 2, 31, 0.6);
+      this._windows(g, L - 4, 5, -1, 6.2, -D / 2 + 0.44, Math.PI, 12, 2, 32, 0.5);
+      this._roof(g, L, D, 9.5, 3.2, mat(PAL.roofRed), mat(PAL.rockDark));
+      this._bullWheel(g, L / 2 - 3, 8.6, 0, 3.4);
+      this._canopy(g, 12, 5, -3, 0, D / 2 + 2.8);
+      this._put(g, M.createSign(T('sign_gondola_medeu'), {}), 6, 0, D / 2 + 5, 0, 2.1);
+      for (const x of [-12, 4]) this._put(g, M.createLantern(), x, 0, D / 2 + 6);
+    } else if (kind === 'liftstation') {
+      // Combi-1 / KKD-4 bottom: a shed with a bull-wheel; the line climbs back up the slope (-X)
+      this._box(g, 11, 5, 8, mat(PAL.rock), 0, 2.5, 0);
+      this._box(g, 11.6, 0.4, 8.6, mat(PAL.snow), 0, 5.2, 0);
+      this._windows(g, 9, 2.2, 0, 2.4, 4.06, 0, 6, 1, 41, 0.9);
+      this._bullWheel(g, -5.6, 5.8, 0, 2.4);
+      this._canopy(g, 8, 4, 1, 0, 6.2);
+    } else if (kind === 'restaurant') {
+      // a chalet restaurant with a terrace and benches
+      this._put(g, M.createChalet({ roof: it.roof || 'red', garland: true }), 0, 0, 0, 0, 1.7);
+      this._box(g, 11, 0.35, 4.2, wood, 0, 0.17, 7.6);
+      this._box(g, 10.8, 0.1, 4, mat(PAL.snow), 0, 0.4, 7.6);
+      for (const x of [-3.5, 3.5]) this._put(g, M.createBench(), x, 0.35, 8.4);
+      for (const x of [-5.4, 5.4]) this._put(g, M.createLantern(), x, 0, 9.4);
+    }
+    const t = this._bake(g);
+    this.setTemplates.set(key, t);
+    return t;
+  }
+
+  _spawnSet(it) {
+    const e = { type: 'set', it, s: it.s, x: it.x, y: it.y, z: -it.s, alive: true, r: 0, obj: null, extra: [] };
+    if (it.kind === 'lifttower') {
+      // a Combi-1 tower with the rope down to the next tower or the bottom station
+      const g = new THREE.Group();
+      const tw = M.createGondolaTower(12);
+      tw.position.set(it.x, it.y, -it.s); g.add(tw);
+      const next = this.level.fixed.filter((f) => f.type === 'set' && (f.kind === 'lifttower' || f.kind === 'liftstation') && f.s > it.s).sort((a, b) => a.s - b.s)[0];
+      if (next) {
+        const a = { x: it.x, y: it.y + 12.4, s: it.s };
+        const b = { x: next.x, y: next.y + (next.kind === 'liftstation' ? 5.8 : 12.4), s: next.s };
+        const at = (f, lane) => ({ x: a.x + (b.x - a.x) * f + lane, y: a.y + (b.y - a.y) * f - 2.4 * 4 * f * (1 - f), z: -(a.s + (b.s - a.s) * f) });
+        const pts = [];
+        for (const lane of [-2.25, 2.25]) {
+          let prev = null;
+          for (let k = 0; k <= 12; k++) { const p = at(k / 12, lane); if (prev) pts.push(prev.x, prev.y, prev.z, p.x, p.y, p.z); prev = p; }
+        }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        g.add(new THREE.LineSegments(geo, this.cableMat));
+        e.dispose = () => geo.dispose();
+        // Combi lifts: 8-seat cabins alternate with 4-seat chairs on one rope
+        const cab = M.createGondolaCabin(); const p1 = at(0.33, -2.25); cab.position.set(p1.x, p1.y, p1.z); g.add(cab);
+        const ch = this._chair(); const p2 = at(0.66, 2.25); ch.position.set(p2.x, p2.y, p2.z); g.add(ch);
+      }
+      g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+      this.root.add(g);
+      e.obj = g;
+      e.r = 0.9; e.solid = true; e.top = it.y + 12; e.kind = 'tower';
+      return e;
+    }
+    const o = this._setTemplate(it.kind, it).clone();
+    o.position.set(it.x, it.y - 0.05, -it.s);
+    o.rotation.y = it.rot;
+    this.root.add(o);
+    e.obj = o;
+    // a warm light pool at the front, and colliders along the footprint (the long axis is local X)
+    const fx = Math.sin(it.rot), fz = Math.cos(it.rot);
+    const ax = Math.cos(it.rot), az = -Math.sin(it.rot);
+    const pool = this._lightPool(it.x + fx * 11, it.y, -it.s + fz * 11, 16);
+    this.root.add(pool); e.extra.push(pool);
+    const C = { hotel: [46, 15], midstation: [30, 12], gondolastation: [26, 14], liftstation: [11, 8], restaurant: [10, 8.5] }[it.kind];
+    if (C) {
+      const r = C[1] / 2;
+      e.colliders = [];
+      for (let t = -C[0] / 2 + r; t <= C[0] / 2 - r + 0.01; t += Math.max(r * 1.3, 1)) {
+        const cx = it.x + ax * t, cz = -it.s + az * t;
+        e.colliders.push({ type: 'wall', kind: 'wall', s: -cz, x: cx, y: it.y, z: cz, r, solid: true, top: it.y + 12, alive: true, obj: null, extra: [] });
+      }
+    }
+    return e;
+  }
+
+  _chair() {
+    const g = new THREE.Group();
+    const ink = mat(PAL.pole), seat = mat(PAL.rockDark), snow = mat(PAL.snow);
+    const B = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(this._chairGeo(w, h, d), m); o.position.set(x, y, z); g.add(o); };
+    B(0.1, 1.8, 0.1, ink, 0, -0.9, 0);
+    B(2.4, 0.12, 0.7, seat, 0, -1.85, 0);
+    B(2.4, 0.8, 0.1, seat, 0, -1.45, -0.32);
+    B(2.3, 0.1, 0.6, snow, 0, -1.75, 0);
+    B(2.4, 0.06, 0.06, ink, 0, -1.3, 0.45);
+    return g;
+  }
+  _chairGeo(w, h, d) {
+    const k = w + ',' + h + ',' + d;
+    if (!this._chairGeos) this._chairGeos = new Map();
+    if (!this._chairGeos.has(k)) this._chairGeos.set(k, this._geo(new THREE.BoxGeometry(w, h, d)));
+    return this._chairGeos.get(k);
+  }
+
   // ---------------------------------------------------------------- update
   update(dt, sPlayer, playerPos) {
     this.time += dt;
@@ -864,7 +1333,9 @@ export class World {
       const c = this.cabins[i];
       const dir = i % 2 ? 1 : -1;
       const sC = base + i * 60 + ((t * 5 * dir) % 60 + 60) % 60;
-      if (sC < 200 || (this.level.finishS !== undefined && sC > this.level.finishS - 40)) { c.visible = false; continue; }
+      const from = this.pylons ? this.pylons[0] + 15 : 200;
+      const to = this.pylons ? this.pylons[this.pylons.length - 1] : Infinity;
+      if (sC < from || sC > to || (this.level.finishS !== undefined && sC > this.level.finishS - 40)) { c.visible = false; continue; }
       const p = this.cableAt(sC, dir * 2.25);
       c.visible = true;
       c.position.set(p.x, p.y, p.z);
@@ -924,5 +1395,9 @@ export class World {
     for (const l of this.lights) l.dispose();
     // (re-rendering a disposed geometry simply re-uploads it, so shared model geometry stays safe)
     if (this.garlands) for (const gl of this.garlands.values()) gl.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    for (const g of this.setGeos) g.dispose();
+    for (const t of this.setTex) t.dispose();
+    for (const m of this.setMats) m.dispose();
+    if (this.scrubSet) { this.scrubSet.dispose(); this.scrubGeo.dispose(); this.scrubMat.dispose(); }
   }
 }

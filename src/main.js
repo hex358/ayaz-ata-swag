@@ -298,16 +298,49 @@ class App {
       const g = this.game;
       const P = g.player;
       const tr = g.track;
-      // aim at a house door that still waits for a gift, else the nearest tangerine, else the centre
-      let target = tr.cx(P.s + 20), look = 20;
+      // aim at a house door that still waits for a gift, else a quest item, else the nearest tangerine, else the centre
+      // of the fork lane the rider is in (forked runs split around forested islands: never cut across one)
+      const laneOf = (x, s) => (tr.lane ? tr.lane(x - tr.cx(s), s) : 0);
+      const lane = laneOf(P.pos.x, P.s);
+      let target = tr.cx(P.s + 20) + (tr.laneU ? tr.laneU(lane, P.s + 20) : 0), look = 20;
       let best = 1e9;
-      const house = g.level.houses.find((h) => !h.done && h.s - P.s > -2 && h.s - P.s < 110);
+      // wide bowls need an early turn toward the door
+      const reach = tr.halfWidthBase(P.s) > 30 ? 200 : 110;
+      const house = g.level.houses.find((h) => !h.done && h.s - P.s > -2 && h.s - P.s < reach);
+      const quest = g.world.entities.find((e) => e.alive && e.quest && e.s - P.s > 3 && e.s - P.s < 70 && laneOf(e.x, e.s) === lane);
       if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
+      else if (quest) { target = quest.x; look = Math.max(6, quest.s - P.s); }
       else for (const e of g.world.entities) {
         if (!e.alive || !e.pickup) continue;
         const ds = e.s - P.s;
         if (ds < 4 || ds > 40) continue;
+        if (laneOf(e.x, e.s) !== lane || (tr.onIsland && tr.onIsland(e.x - tr.cx(e.s), e.s, 1))) continue;
         if (ds < best) { best = ds; target = e.x; }
+      }
+      // dodge what blocks the line to the target in the next ~32 m (trees, rocks, fences, groomers):
+      // try the target, then lines just beside each obstacle; keep the clear one that needs the smallest
+      // sideways move (stable while closing in, so the bot never flip-flops around a cluster)
+      const obs = [];
+      for (const o of g.world.near(P.s + 17, 17)) {
+        if (!o.solid || o.alive === false || o.isHouse) continue;
+        const ds = o.s - P.s;
+        if (ds < 1.5 || ds > 32) continue;
+        obs.push(o.fence ? { ds, x0: o.fence.x0 - 1.3, x1: o.fence.x1 + 1.3 } : { ds, x0: o.x - (o.r || 1) - 1.4, x1: o.x + (o.r || 1) + 1.4 });
+      }
+      if (obs.length) {
+        const lineAt = (tx, ds) => P.pos.x + (tx - P.pos.x) * Math.min(1, ds / look);
+        const margin = (tx) => Math.min(...obs.map((o) => { const lx = lineAt(tx, o.ds); return lx < o.x0 ? o.x0 - lx : lx > o.x1 ? lx - o.x1 : -Math.min(lx - o.x0, o.x1 - lx); }));
+        if (margin(target) < 0) {
+          let bestT = target, bestCost = Infinity;
+          for (const o of obs) for (const edge of [o.x0 - 1, o.x1 + 1]) {
+            const k = Math.min(1, o.ds / look);
+            const tx = P.pos.x + (edge - P.pos.x) / k;
+            const m = margin(tx);
+            const cost = (m < 0 ? 1000 - m * 100 : 0) + Math.abs(edge - P.pos.x) * 2 + Math.abs(tx - target) * 0.3;
+            if (cost < bestCost) { bestCost = cost; bestT = tx; }
+          }
+          target = bestT;
+        }
       }
       const desiredYaw = Math.atan2(target - P.pos.x, look);
       const steer = Math.max(-1, Math.min(1, (desiredYaw - P.yaw) * 2.5));
@@ -316,7 +349,8 @@ class App {
       let jump = false;
       if (onRamp && jumpT <= 0) { jump = true; jumpT = 1.5; }
       const air = P.state === 'air';
-      return { steer: air ? 1 : steer, tuck: !air, brake: false, flip: 0, jump, grab: air, pause: false, confirm: true };
+      // spin for a moment, then let go so the spin settles on a clean 180/360 before touch-down
+      return { steer: air ? (P.airT < 0.4 ? 1 : 0) : steer, tuck: !air, brake: false, flip: 0, jump, grab: air, pause: false, confirm: true };
     };
   }
 }

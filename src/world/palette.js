@@ -27,6 +27,11 @@ export const PAL = {
   rockDark: 0x4a4e58,
   mountainFar: 0x5b6b8c,
   mountainNear: 0x7d8cab,
+  // real-place tones measured from photos (docs/MAPS.md A.8)
+  talgarRock: 0x343743,  // Talgar scree and rock bands
+  juniper: 0x22382c,     // low juniper scrub
+  earth: 0x6c574c,       // thin snow over ground below ~2000 m
+  canopy: 0xe0692b,      // orange sponsor canopy at the lift stations
 
   // wood & buildings
   wood: 0x8a5a3b,
