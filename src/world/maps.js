@@ -109,7 +109,7 @@ export const MAPS = {
     id: 'burabay',
     seed: 41,
     length: 4200,
-    time: 400,
+    time: 300,   // bot used 169 s on the new physics
     music: 'calm',
     terrain: { grade: 0.17, gradeVar: 0.05, width: 18, widthVar: 4, bankH: 6, bankK: 260, bankLin: 0.1, curve: 1.25, rough: 0.6 },
     trees: { kind: 'pine', density: 1.1, startS: 0 },
@@ -123,7 +123,7 @@ export const MAPS = {
     id: 'karaganda',
     seed: 1934,
     length: 3600,
-    time: 330,
+    time: 240,   // bot used 110 s on the new physics
     music: 'tau',
     terrain: { grade: 0.22, gradeVar: 0.08, width: 17, widthVar: 3, bankH: 5, bankK: 200, bankLin: 0.06, curve: 0.8, rough: 0.7 },
     trees: { kind: 'birch', density: 0.35, startS: 0 },
