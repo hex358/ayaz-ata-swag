@@ -14,6 +14,7 @@ import { preloadCharacters } from './world/characters.js';
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
 if (params.get('lang')) setLang(params.get('lang'));
+const BENCH_LOW = params.get('bench') === 'low';
 
 class App {
   constructor() {
@@ -81,6 +82,14 @@ class App {
     this.ui.showTitle(true);
     this.last = performance.now();
     this.fps = 60;
+    // weak GPU tiers reach into the game: smaller or no sun shadows
+    this.pipeline.onTier = (n) => {
+      const sun = this.game && this.game.sun;
+      if (!sun) return;
+      if (n >= 2) { sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+      if (n >= 4) sun.castShadow = false;
+    };
+    Object.defineProperty(window, '__gfxTier', { get: () => this.pipeline.tier });
     window.__app = this;
     if (params.get('autostart')) setTimeout(() => this.play(this.mode), 300);
     if (params.get('bot')) this._installBot();
@@ -92,6 +101,7 @@ class App {
     this.game = new Game(this, this.mode, this.mapId);
     this.pipeline.setView(this.game.scene, this.game.camera);
     if (this.audio.ready) { this.audio.setAmbience('mountain'); this.audio.duck(false); }
+    if (this.pipeline.tier) this.pipeline.onTier(this.pipeline.tier);
   }
 
   _modeMusic() { return this.mode === 'story' ? getMap(this.mapId).music : MODES[this.mode].music; }
@@ -277,9 +287,12 @@ class App {
       const q = this.pipeline.quality;
       if (this.fps < 42) this.pipeline.setQuality(q - 0.1);
       else if (this.fps > 57 && q < 1) this.pipeline.setQuality(q + 0.05);
+      // resolution already at its floor and still slow: switch the heavy effects off one by one
+      if (q <= 0.56 && this.fps < 35 && this.state === 'play') this.pipeline.setTier(this.pipeline.tier + 1);
     }
     dt = Math.min(dt, 1 / 20);
     const input = this.input.read(dt);
+    if (BENCH_LOW) { const t0 = performance.now(); while (performance.now() - t0 < 26); }
 
     if (this.state === 'title' && input.confirm && !document.activeElement?.closest?.('button:not(#play)')) this.play(this.mode);
     if ((this.state === 'play') && input.pause) this.pause();

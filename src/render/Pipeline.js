@@ -76,7 +76,8 @@ export class Pipeline {
     r.domElement.id = 'gl';
     container.appendChild(r.domElement);
     this.pixelMode = localStorage.getItem('aa_gfx') || 'real'; // 'real' | 'pixel'
-    this.quality = 1; // dynamic resolution scale, lowered by App when FPS drops
+    this.quality = matchMedia('(pointer: coarse)').matches ? 0.75 : 1; // dynamic resolution scale, lowered by App when FPS drops
+    this.tier = 0;
     this.composer = null;
     this.scene = null; this.camera = null;
     this.grade = null;
@@ -115,6 +116,19 @@ export class Pipeline {
   }
 
   setPixelMode(m) { this.pixelMode = m; localStorage.setItem('aa_gfx', m); this.resize(); }
+
+  /** heavier effects step off one by one on weak GPUs: 1 bloom, 2 smaller shadows, 3 no MSAA, 4 no shadows */
+  setTier(n) {
+    n = Math.max(0, Math.min(4, n));
+    if (n === this.tier) return;
+    this.tier = n;
+    if (this.bloom) this.bloom.enabled = n < 1;
+    if (this.composer) {
+      const samples = n >= 3 ? 0 : 4;
+      for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); }
+    }
+    this.onTier?.(n);
+  }
 
   setQuality(q) { q = Math.max(0.55, Math.min(1, q)); if (Math.abs(q - this.quality) > 0.01) { this.quality = q; this.resize(); } }
 

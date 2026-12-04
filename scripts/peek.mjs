@@ -14,7 +14,7 @@ const t0 = Date.now();
 let n = 0;
 while ((Date.now() - t0) / 1000 < +secs) {
   await new Promise((r) => setTimeout(r, +every * 1000));
-  const st = await page.evaluate(() => { const a = window.__app; if (!a) return null; const g = a.game, P = g.player; return { st: a.state, ph: g.phase, s: +P.s.toFixed(0), v: +P.speed.toFixed(1), pst: P.state, score: g.score, del: g.delivered, tang: g.tangerines, fps: +a.fps.toFixed(0), tl: +g.timeLeft.toFixed(0) }; });
+  const st = await page.evaluate(() => { const a = window.__app; if (!a) return null; const g = a.game, P = g.player; return { st: a.state, ph: g.phase, s: +P.s.toFixed(0), v: +P.speed.toFixed(1), pst: P.state, score: g.score, del: g.delivered, tang: g.tangerines, fps: +a.fps.toFixed(0), tl: +g.timeLeft.toFixed(0), q: +a.pipeline.quality.toFixed(2), tier: a.pipeline.tier }; });
   console.log(((Date.now() - t0) / 1000).toFixed(0) + 's', JSON.stringify(st));
   await page.screenshot({ path: `docs/shots/${prefix}-${n++}.png` });
 }
