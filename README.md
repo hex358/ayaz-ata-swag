@@ -4,6 +4,11 @@
 
 Игра для Рождественского геймдев-хакатона. Браузер, без установки.
 
+| | |
+|---|---|
+| ![Титул](docs/preview/1-title.png) | ![Трюк в полёте](docs/preview/2-ride-trick.png) |
+| ![В гостях у Апы](docs/preview/3-interior.png) | ![Полночь на Медеу](docs/preview/4-medeu-finale.png) |
+
 ## Запуск
 ```bash
 npm install
