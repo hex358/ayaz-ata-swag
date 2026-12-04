@@ -1,11 +1,16 @@
-// Chase camera: sits behind the rider, widens FOV with speed, shakes on landings,
-// pulls back in the air, can be handed a cinematic target (houses, Medeu).
+// Chase camera: low and close behind the rider, looks into the turn and banks with the carve,
+// widens FOV with speed, shakes on landings, pulls back in the air,
+// can be handed a cinematic target (houses, Medeu).
 import * as THREE from 'three';
-import { clamp } from '../world/Track.js';
+import { clamp, smooth } from '../world/Track.js';
 
 const _p = new THREE.Vector3();
 const _l = new THREE.Vector3();
 const _f = new THREE.Vector3();
+
+const BACK = 4.8, BACK_SPEED = 1.6, BACK_AIR = 1.4;
+const UP = 1.9, UP_AIR = 0.5;
+const CLEAR = 0.9; // never closer to the snow than this
 
 export class CameraRig {
   constructor(camera, track) {
@@ -14,10 +19,14 @@ export class CameraRig {
     this.pos = new THREE.Vector3();
     this.look = new THREE.Vector3();
     this.shakeT = 0; this.shakeA = 0;
-    this.fov = 62;
+    this.fov = 64;
     this.cine = null; // {pos, look, t}
     this.dir = new THREE.Vector3(0, 0, -1);
     this.roll = 0;
+    this.side = 0;
+    this.airK = 0;
+    this.off = new THREE.Vector3(0, UP, BACK); // camera relative to the rider (smoothed)
+    this.lookOff = new THREE.Vector3(0, 0.85, -6);
   }
 
   snap(player) {
@@ -29,34 +38,59 @@ export class CameraRig {
   setCinematic(pos, look) { this.cine = { pos: pos.clone(), look: look.clone() }; }
   clearCinematic() { this.cine = null; }
 
+  _clear(v, h) {
+    const g = this.track.ground(v.x, -v.z) + h;
+    if (v.y < g) v.y = g;
+  }
+
   update(dt, player, instant = false) {
     const tr = this.track;
     const sp = player.speed;
-    const s01 = clamp(sp / 32, 0, 1);
-    // travel direction: blend velocity with the trail direction for stability
+    const s01 = smooth(8, 32, sp);
+    // travel direction: velocity, steadied by the trail direction
     if (sp > 1) _f.copy(player.vel).setY(0).normalize(); else _f.set(Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const trailYaw = Math.atan(tr.dcx(player.s + 10));
     _l.set(Math.sin(trailYaw), 0, -Math.cos(trailYaw));
-    _f.lerp(_l, 0.35).normalize();
-    this.dir.lerp(_f, instant ? 1 : Math.min(1, dt * 3.2)).normalize();
+    _f.lerp(_l, 0.25).normalize();
+    this.dir.lerp(_f, instant ? 1 : Math.min(1, dt * 5)).normalize();
 
     const air = player.state === 'air';
-    const back = 6.6 + s01 * 2.4 + (air ? 2.2 : 0);
-    const up = 2.9 + s01 * 0.6 + (air ? 1.4 : 0);
+    this.airK += ((air ? 1 : 0) - this.airK) * (instant ? 1 : Math.min(1, dt * 4));
+    const back = BACK + s01 * BACK_SPEED + this.airK * BACK_AIR;
+    const up = UP + this.airK * UP_AIR;
     _p.copy(player.pos).addScaledVector(this.dir, -back);
     _p.y += up;
-    // keep above the snow
-    const g = tr.ground(_p.x, -_p.z) + 1.3;
-    if (_p.y < g) _p.y = g;
-    _l.copy(player.pos).addScaledVector(this.dir, 7 + s01 * 3);
-    _l.y += 0.9 - s01 * 0.4;
+    this._clear(_p, CLEAR + 0.3);
+    // look ahead, shifted toward the turn
+    const edge = player.state === 'ride' && player.onGround ? (player.edge || 0) : 0;
+    this.side += (edge - this.side) * (instant ? 1 : Math.min(1, dt * 5));
+    _l.copy(player.pos).addScaledVector(this.dir, 6 + s01 * 3);
+    _l.x += -this.dir.z * this.side * 3;
+    _l.z += this.dir.x * this.side * 3;
+    _l.y += 0.85 - s01 * 0.25;
 
-    if (this.cine) { _p.copy(this.cine.pos); _l.copy(this.cine.look); }
-
-    const kp = instant ? 1 : 1 - Math.exp(-dt * (this.cine ? 2.2 : 7.5));
-    const kl = instant ? 1 : 1 - Math.exp(-dt * (this.cine ? 2.5 : 10));
-    this.pos.lerp(_p, kp);
-    this.look.lerp(_l, kl);
+    if (this.cine) {
+      const kp = instant ? 1 : 1 - Math.exp(-dt * 2.2);
+      const kl = instant ? 1 : 1 - Math.exp(-dt * 2.5);
+      this.pos.lerp(this.cine.pos, kp);
+      this.look.lerp(this.cine.look, kl);
+      this.off.copy(this.pos).sub(player.pos);
+      this.lookOff.copy(this.look).sub(player.pos);
+    } else {
+      // smooth the offset, not the position: the distance stays put at any speed
+      const kp = instant ? 1 : 1 - Math.exp(-dt * 9);
+      const kl = instant ? 1 : 1 - Math.exp(-dt * 12);
+      this.off.lerp(_p.sub(player.pos), kp);
+      this.lookOff.lerp(_l.sub(player.pos), kl);
+      this.pos.copy(player.pos).add(this.off);
+      this.look.copy(player.pos).add(this.lookOff);
+      // never inside the snow: at the lens and on the way to the rider
+      this._clear(this.pos, CLEAR);
+      const mx = (this.pos.x + player.pos.x) * 0.5, mz = (this.pos.z + player.pos.z) * 0.5;
+      const my = (this.pos.y + player.pos.y + 1) * 0.5;
+      const gm = tr.ground(mx, -mz) + 0.5;
+      if (my < gm) this.pos.y += (gm - my) * 2;
+    }
 
     this.cam.position.copy(this.pos);
     if (this.shakeT > 0) {
@@ -66,13 +100,13 @@ export class CameraRig {
       this.cam.position.y += (Math.random() - 0.5) * a;
     } else this.shakeA = 0;
     this.cam.lookAt(this.look);
-    // lean the horizon a little into carves
-    const rollT = this.cine ? 0 : -(player.lean || 0) * 0.06;
-    this.roll += (rollT - this.roll) * Math.min(1, dt * 4);
+    // bank with the carve
+    const rollT = this.cine ? 0 : -this.side * 0.1;
+    this.roll += (rollT - this.roll) * (instant ? 1 : Math.min(1, dt * 6));
     this.cam.rotateZ(this.roll);
 
-    const fovT = this.cine ? 55 : 60 + s01 * 18 + (player.boostT > 0 ? 6 : 0);
-    this.fov += (fovT - this.fov) * Math.min(1, dt * 3);
+    const fovT = this.cine ? 55 : 64 + s01 * 16 + (player.boostT > 0 ? 4 : 0);
+    this.fov += (fovT - this.fov) * (instant ? 1 : Math.min(1, dt * 3));
     if (Math.abs(this.cam.fov - this.fov) > 0.05) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
   }
 }

@@ -269,7 +269,7 @@ class App {
 
   // ------------------------------------------------------------------ test driver
   _installBot() {
-    let jumpT = 0;
+    let held = false;
     this.input.bot = (dt) => {
       const g = this.game;
       const P = g.player;
@@ -285,14 +285,32 @@ class App {
         if (ds < 4 || ds > 40) continue;
         if (ds < best) { best = ds; target = e.x; }
       }
+      // a tree or rock on the line to the target: aim past it
+      for (const e of g.world.near(P.s + 16, 14)) {
+        if (!e.solid || e.isHouse || e.fence || e.alive === false) continue;
+        const ds = e.s - P.s;
+        if (ds < 4 || ds > 30) continue;
+        const lineX = P.pos.x + (target - P.pos.x) * Math.min(1, ds / look);
+        const gap = lineX - e.x, need = (e.r || 1) + 1.6;
+        if (Math.abs(gap) < need) { target = e.x + (gap >= 0 ? 1 : -1) * (need + 1.5); look = Math.max(6, ds); break; }
+      }
       const desiredYaw = Math.atan2(target - P.pos.x, look);
-      const steer = Math.max(-1, Math.min(1, (desiredYaw - P.yaw) * 2.5));
-      jumpT -= dt;
-      const onRamp = tr.rampY(P.pos.x, P.s) > 0.2;
-      let jump = false;
-      if (onRamp && jumpT <= 0) { jump = true; jumpT = 1.5; }
+      // the edge needs ~0.25 s to bite: steer on the error, ease off on the turn already going
+      const steer = Math.max(-1, Math.min(1, (desiredYaw - P.yaw) * 3 - (P.yawRate || 0) * 0.3));
       const air = P.state === 'air';
-      return { steer: air ? 1 : steer, tuck: !air, brake: false, flip: 0, jump, grab: air, pause: false, confirm: true };
+      // a kicker in our line: load the jump on the run-up, the lip pops it
+      const kicker = !air && tr.ramps.some((r) => r.s0 - P.s < 16 && r.s0 + r.L - P.s > 0 && Math.abs(P.pos.x - r.x0) < r.w * 0.5 + 0.5);
+      const jumpHeld = kicker && P.state === 'ride';
+      const jumpRelease = held && !jumpHeld;
+      held = jumpHeld;
+      // spin while there is time, let go so the spin finishes before touchdown
+      let spin = 0;
+      if (air) {
+        let t = 0, x = P.pos.x, y = P.pos.y, z = P.pos.z, vy = P.vel.y;
+        while (t < 2.5) { t += 0.04; x += P.vel.x * 0.04; z += P.vel.z * 0.04; vy -= 22 * 0.04; y += vy * 0.04; if (y <= tr.ground(x, -z)) break; }
+        spin = t > 0.55 ? 1 : 0;
+      }
+      return { steer: air ? spin : steer, tuck: !air && !jumpHeld, brake: false, flip: 0, jump: false, jumpHeld, jumpRelease, jumpNow: false, grab: air, pause: false, confirm: true };
     };
   }
 }

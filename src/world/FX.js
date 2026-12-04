@@ -242,6 +242,23 @@ export class FX {
     this.snowfall.update(dt, camera, pxScale);
   }
 
+  /** Power slide / hockey stop: a fan of snow thrown ahead and out to the outside of the slide. */
+  skid(pos, vel, amount = 1, side = 1) {
+    const sp = Math.hypot(vel.x, vel.z) || 1;
+    const fx = vel.x / sp, fz = vel.z / sp;
+    // outward: left of travel when sliding right (side > 0), right of travel when sliding left
+    const ox = fz * side, oz = -fx * side;
+    const n = Math.round(3 + amount * 7);
+    for (let i = 0; i < n; i++) {
+      const out = 3 + Math.random() * 5 * amount, fwd = sp * (0.35 + Math.random() * 0.3);
+      this.snow.emit(
+        pos.x + ox * 0.5 + (Math.random() - 0.5) * 0.6, pos.y + 0.15, pos.z + oz * 0.5 + (Math.random() - 0.5) * 0.6,
+        fx * fwd + ox * out + (Math.random() - 0.5) * 2, 2 + Math.random() * 3.5 * amount, fz * fwd + oz * out + (Math.random() - 0.5) * 2,
+        { size: 0.08 + Math.random() * 0.16, life: 0.45 + Math.random() * 0.4, g: 8, drag: 2.4, color: PAL.snow, alpha: 0.9 },
+      );
+    }
+  }
+
   clear() { this.snow.clear(); this.glow.clear(); this.fireworks.length = 0; }
 
   dispose() {

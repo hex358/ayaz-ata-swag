@@ -259,13 +259,15 @@ export class Game {
     for (const ev of P.events) {
       switch (ev.type) {
         case 'jump': this.audio.sfx('jump'); break;
+        case 'skid': this.fx.skid(P.pos, P.vel, ev.amount, ev.side); break;
         case 'trickTick': this.audio.sfx('trickTick', { step: ev.step }); break;
         case 'land': {
           this.ui.trickLive('');
           if (!ev.ok) break;
           const hard = clamp(ev.impact / 14, 0, 1);
           this.fx.land(P.pos, hard);
-          this.camRig.shake(0.25 + hard * 0.5, 0.25);
+          if (!ev.clean) this.fx.skid(P.pos, P.vel, 0.6, P.skidSide || 1);
+          this.camRig.shake((ev.clean ? 0.2 : 0.3) + hard * 0.45, 0.25);
           const r = this.combo.land(ev);
           if (r) {
             this.ui.trickChain(r.label, this.combo.base, this.combo.mult, r.clean);
@@ -392,7 +394,31 @@ export class Game {
           P.bump(0.82);
           this._comboBonus('bonus_poof', 50);
         } else if (P.state !== 'air' || py < top - 0.4) {
-          if (P.crash(e.type || e.kind || 'hit')) e.hitByPlayer = true;
+          // where did the path enter the obstacle? the angle there decides: brush past or crash
+          const evz = e.move === 'up' ? e.speed : 0; // ratraks climb toward the rider
+          const vx = P.vel.x, vz = P.vel.z - evz;
+          const vh = Math.hypot(vx, vz);
+          let enx = dx / (d || 1), enz = dz / (d || 1);
+          if (vh > 0.5) {
+            const ux = vx / vh, uz = vz / vh;
+            const b = dx * ux + dz * uz;
+            const back = b + Math.sqrt(Math.max(0, b * b - (d * d - r * r)));
+            const qx = dx - ux * back, qz = dz - uz * back, ql = Math.hypot(qx, qz) || 1;
+            enx = qx / ql; enz = qz / ql;
+          }
+          const sinA = vh > 0.5 ? clamp(-(vx * enx + vz * enz) / vh, 0, 1) : 0;
+          const deg = (Math.asin(sinA) * 180) / Math.PI;
+          if (deg < 25 || vh < 7) {
+            // glancing: out to the surface, inward speed gone, 85 % kept, no fall
+            const nx = dx / (d || 1), nz = dz / (d || 1);
+            P.pos.x = e.x + nx * (r + 0.02); P.pos.z = e.z + nz * (r + 0.02);
+            if (P.onGround) P.pos.y = this.track.ground(P.pos.x, P.s);
+            if (P.glance(nx, nz, evz)) {
+              this.audio.sfx('land', { hard: 0.3 });
+              this.camRig.shake(0.22, 0.2);
+              this.fx.poof(_v.set(P.pos.x - nx * 0.4, P.pos.y + 0.8, P.pos.z - nz * 0.4), 12, 0.3);
+            }
+          } else if (P.crash(`${e.type || e.kind || 'hit'} ${Math.round(deg)}°`)) e.hitByPlayer = true;
         }
         continue;
       }
