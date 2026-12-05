@@ -208,16 +208,20 @@ export class World {
     this.questBeamMat = this.beamMat.clone(); this.questBeamMat.color = new THREE.Color(0x9fe3ff);
 
     // forest instancing: detailed spruces near the rider (with shadows), simple ones far away
-    this.treeSets = [];   // near LOD, 3 variants
-    this.farSets = [];    // far LOD, 3 variants
-    for (let v = 0; v < 3; v++) {
-      this.treeSets.push(treeParts(this.treeKind, v).map(({ geometry, material }) => {
+    // variants 0-2 are the map's tree, 3-4 the mixed-in kind (Burabay: birches among the pines)
+    this.treeMix = map.trees.mix || null;
+    this.treeVariants = [[this.treeKind, 0], [this.treeKind, 1], [this.treeKind, 2]];
+    if (this.treeMix) this.treeVariants.push([this.treeMix, 0], [this.treeMix, 1]);
+    this.treeSets = [];   // near LOD
+    this.farSets = [];    // far LOD
+    for (const [kind, v] of this.treeVariants) {
+      this.treeSets.push(treeParts(kind, v).map(({ geometry, material }) => {
         const im = new THREE.InstancedMesh(geometry, material, 700);
         im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
         this.root.add(im);
         return im;
       }));
-      this.farSets.push((this.treeKind === 'spruce' ? M.spruceInstanceParts(v) : treeParts(this.treeKind, v)).map(({ geometry, material }) => {
+      this.farSets.push((kind === 'spruce' ? M.spruceInstanceParts(v) : treeParts(kind, v)).map(({ geometry, material }) => {
         const im = new THREE.InstancedMesh(geometry, material, TREE_CAP);
         im.count = 0; im.castShadow = false; im.frustumCulled = false;
         this.root.add(im);
@@ -367,12 +371,22 @@ export class World {
       const y = tr.terrainY(x, s) - 0.3;
       const sc = (5.5 + rnd() * 8) / 8;
       const t = { x, y, z: -s, sc, rot: rnd() * 6.28, v: Math.floor(rnd() * 3) };
-      trees.push(t);
-      if (dist < 16) colliders.push({ x, z: -s, s, r: 0.75 * sc + 0.25, solid: true, kind: 'tree', top: y + sc * 8 });
+      if (this.treeMix) {
+        // birches gather at the forest edge, a few stand deeper in the pines (hash: the pine layout stays the same)
+        const hk = vnoise(x * 0.9 + 11.3, s * 0.9 - 4.1);
+        if (hk < (this.map.trees.mixK ?? 0.3) * (dist < 22 ? 1.9 : 0.7)) { t.v = 3 + (t.v % 2); t.sc *= 0.85; }
+      }
+      // no trees inside the Karaganda blocks (the random sequence stays the same either way)
+      const inCity = this._inCity(x, s);
+      if (!inCity) {
+        trees.push(t);
+        if (dist < 16) colliders.push({ x, z: -s, s, r: 0.75 * sc + 0.25, solid: true, kind: 'tree', top: y + sc * 8 });
+      }
       if (rnd() < 0.12) {
         const rs = 0.6 + rnd() * 1.6;
         const rx = x + (rnd() - 0.5) * 6, rsS = s + (rnd() - 0.5) * 6;
-        rocks.push({ x: rx, y: tr.terrainY(rx, rsS) - 0.2, z: -rsS, sc: rs, rot: rnd() * 6.28 });
+        if (!inCity) rocks.push({ x: rx, y: tr.terrainY(rx, rsS) - 0.2, z: -rsS, sc: rs, rot: rnd() * 6.28 });
+        else rnd();
       }
     }
     if (Z) this._realPlaceForest(ci, rnd, trees, rocks, colliders, scrub);
@@ -447,7 +461,9 @@ export class World {
   }
 
   _rebuildForestInstances() {
-    const counts = [0, 0, 0], far = [0, 0, 0];
+    const nv = this.treeVariants.length;
+    const counts = this._cnt || (this._cnt = new Array(nv)), far = this._far || (this._far = new Array(nv));
+    counts.fill(0); far.fill(0);
     let rc = 0;
     const sP = this.lastS;
     for (const ch of this.chunks.values()) {
@@ -464,7 +480,7 @@ export class World {
         } else {
           const idx = far[t.v]++;
           if (idx >= TREE_CAP) continue;
-          _s.setScalar(this.treeKind === 'spruce' ? t.sc : (t.sc * 8) / SPRUCE_H);
+          _s.setScalar(this.treeVariants[t.v][0] === 'spruce' ? t.sc : (t.sc * 8) / SPRUCE_H);
           _m4.compose(_v.set(t.x, t.y, t.z), _q, _s);
           for (const im of this.farSets[t.v]) im.setMatrixAt(idx, _m4);
         }
@@ -477,7 +493,7 @@ export class World {
         rc++;
       }
     }
-    for (let v = 0; v < 3; v++) {
+    for (let v = 0; v < nv; v++) {
       for (const im of this.treeSets[v]) { im.count = Math.min(counts[v], 700); im.instanceMatrix.needsUpdate = true; }
       for (const im of this.farSets[v]) { im.count = Math.min(far[v], TREE_CAP); im.instanceMatrix.needsUpdate = true; }
     }
@@ -643,6 +659,18 @@ export class World {
       hf.position.set(hx, tr.terrainY(hx, sH) - 0.5, -sH); hf.rotation.y = side > 0 ? -0.5 : 0.5;
       this.root.add(hf);
       const e = { type: 'deco', s: sH, x: hx, y: 0, z: -sH, alive: true, r: 0, obj: hf, extra: [], dispose: () => hf.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }) };
+      list.push(e); this.entities.push(e);
+    }
+    // Karaganda: panel blocks with lit windows along the last part of the run
+    const blocks = this._cityBlocks(i);
+    if (blocks && blocks.length) {
+      const { body, snow } = this._blockGeos(blocks);
+      const g = new THREE.Group();
+      const mb = new THREE.Mesh(body, this._cityMaterial()), ms = new THREE.Mesh(snow, mat(PAL.snow));
+      mb.receiveShadow = ms.receiveShadow = true;
+      g.add(mb, ms);
+      this.root.add(g);
+      const e = { type: 'deco', s: blocks[0].s, x: 0, y: 0, z: -blocks[0].s, alive: true, r: 0, obj: g, extra: [], dispose: () => { body.dispose(); snow.dispose(); } };
       list.push(e); this.entities.push(e);
     }
     // festive garlands strung across the piste every other segment
@@ -873,6 +901,7 @@ export class World {
     let o;
     if (h.kind === 'yurt') o = M.createYurt();
     else if (h.kind === 'miner') o = M.createMinerHouse();
+    else if (this.map.houseStyle === 'log') o = M.createLogCabin({ roof: h.roof || 'red', garland: true });
     else o = M.createChalet({ roof: h.roof || 'red', garland: true });
     o.position.set(h.x, h.y - 0.1, -h.s);
     o.rotation.y = h.rot;
@@ -960,7 +989,7 @@ export class World {
         const a = (i / 26) * Math.PI * 2, rr = 78 + (i % 3) * 9;
         const tx = Math.cos(a) * rr * 1.3, tz = Math.sin(a) * rr - 30;
         if (tz > 10) continue;
-        const tr2 = createTree('pine', 13 + (i % 4) * 2, i % 3); tr2.position.set(tx, ly(tx, tz), tz); g.add(tr2);
+        const tr2 = createTree(this.treeMix && i % 4 === 3 ? this.treeMix : 'pine', 13 + (i % 4) * 2, i % 3); tr2.position.set(tx, ly(tx, tz), tz); g.add(tr2);
       }
     } else if (kind === 'park') {
       // Karaganda: the park rink, a headframe with its red star, the Miners' Glory stele
@@ -973,6 +1002,24 @@ export class World {
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), glow(PAL.windowGlow, 4)); lamp.position.set(1.5, 10.7, 0); stele.add(lamp);
       stele.position.set(-30, ly(-30, -40), -40); g.add(stele);
       const sign = M.createSign(this.t('sign_karaganda').split('\n'), { arrow: null }); sign.scale.setScalar(1.6); sign.position.set(16, ly(16, 22), 22); g.add(sign);
+    }
+    let city = null;
+    if (kind === 'park' && this.map.city) {
+      // the city behind the park: 5-storey slabs and 9-storey towers, warm windows, a few garlands
+      const tints = [PAL.panelGrey, PAL.panelBeige, PAL.panelGrey, PAL.stalinka];
+      const spots = [[-95, -128, 50, 5], [-40, -158, 17, 9, true], [10, -132, 56, 5], [64, -156, 36, 9], [104, -118, 30, 5], [-104, -64, 17, 9, true], [106, -40, 17, 9, true], [-66, -205, 58, 9], [40, -210, 60, 9], [-100, -178, 26, 5]];
+      const list = spots.map(([lx, lz, len, floors, tower], k) => {
+        const dep = tower ? 17 : 12, ry = tower ? (k % 2 ? 0.2 : -0.2) : ((k % 3) - 1) * 0.06;
+        const ca = Math.cos(ry), sa = Math.sin(ry);
+        let yy = Infinity;
+        for (const [ax, az] of [[0, 0], [-len / 2, -dep / 2], [len / 2, -dep / 2], [-len / 2, dep / 2], [len / 2, dep / 2]]) yy = Math.min(yy, ly(lx + ax * ca + az * sa, lz - ax * sa + az * ca));
+        return { x: cx + lx, y: y + yy - 0.2, z: -s + lz, ry, len, dep, floors, tower: !!tower, tint: tints[k % 4], seed: 900 + k };
+      });
+      const { body, snow } = this._blockGeos(list);
+      city = new THREE.Group();
+      city.add(new THREE.Mesh(body, this._cityMaterial()), new THREE.Mesh(snow, mat(PAL.snow)));
+      this.root.add(city);
+      this.ownGeos.push(body, snow);
     }
     // eight floodlight masts like the real Medeu
     const mastGeo = new THREE.CylinderGeometry(0.25, 0.4, 22, 6); mastGeo.translate(0, 11, 0);
@@ -1013,7 +1060,7 @@ export class World {
       const l = M.createLantern(); l.position.set(lx, ly(lx, lz), lz); g.add(l);
     }
     this.root.add(g);
-    const e = { type: 'medeu', s, x: cx, y, z: -s, alive: true, r: 0, obj: g, extra: [pool], crowd, lights, treePos: new THREE.Vector3(cx, y + 8, -s - 24), rinkPos: new THREE.Vector3(cx, y, -s) };
+    const e = { type: 'medeu', s, x: cx, y, z: -s, alive: true, r: 0, obj: g, extra: city ? [pool, city] : [pool], crowd, lights, treePos: new THREE.Vector3(cx, y + 8, -s - 24), rinkPos: new THREE.Vector3(cx, y, -s) };
     this.medeu = e;
     return e;
   }
@@ -1190,6 +1237,150 @@ export class World {
     const t = this._bake(g);
     this.setTemplates.set(key, t);
     return t;
+  }
+
+  // ---------------------------------------------------------------- Karaganda: 5- and 9-storey panel blocks
+  /** one window atlas for every block: 32 x 16 cells; the last column is blank wall (roofs, blind ends) */
+  _cityMaterial() {
+    if (this._cityM) return this._cityM;
+    const CW = 32, CR = 16, px = 32;
+    const mk = () => { const c = document.createElement('canvas'); c.width = CW * px; c.height = CR * px; return c; };
+    const cCol = mk(), cEm = mk();
+    const a = cCol.getContext('2d'), e = cEm.getContext('2d');
+    const rnd = mulberry32(1934);
+    a.fillStyle = hexCss(PAL.fur); a.fillRect(0, 0, cCol.width, cCol.height);
+    e.fillStyle = hexCss(PAL.unlit); e.fillRect(0, 0, cEm.width, cEm.height);
+    // panel seams: a line per floor, a joint every two bays
+    a.fillStyle = hexCss(PAL.panelSeam);
+    for (let r = 0; r <= CR; r++) a.fillRect(0, r * px - 1, (CW - 1) * px, 2);
+    for (let c = 0; c < CW - 1; c += 2) a.fillRect(c * px - 1, 0, 2, CR * px);
+    const warm = [PAL.windowGlow, PAL.windowGlow, PAL.windowGlow, PAL.lantern, PAL.lantern, PAL.fire, PAL.garlandC];
+    const gar = [PAL.garlandA, PAL.garlandB, PAL.garlandC, PAL.garlandD];
+    for (let r = 0; r < CR; r++) for (let c = 0; c < CW - 1; c++) {
+      const x = c * px + 8, y = r * px + 8, w = 16, h = 15;
+      if (rnd() > 0.64) { a.fillStyle = hexCss(PAL.uiNight); a.fillRect(x, y, w, h); continue; }
+      const col = warm[Math.floor(rnd() * warm.length)];
+      a.fillStyle = hexCss(col); a.fillRect(x, y, w, h);
+      e.fillStyle = hexCss(col); e.fillRect(x, y, w, h);
+      // dimmer rooms, curtains at the sides; a TV glow is faint
+      e.fillStyle = hexCss(PAL.unlit);
+      e.globalAlpha = col === PAL.garlandC ? 0.55 : rnd() * 0.35; e.fillRect(x, y, w, h);
+      e.globalAlpha = 0.45; e.fillRect(x, y, 3, h); e.fillRect(x + w - 3, y, 3, h);
+      e.globalAlpha = 1;
+      if (rnd() < 0.07) {
+        // a garland in the window
+        for (let k = 0; k < 6; k++) {
+          const gc = hexCss(gar[k % 4]);
+          a.fillStyle = gc; e.fillStyle = gc;
+          const gx = x + 1 + k * 2.6, gy = y + 1 + Math.abs(Math.sin(k * 1.3)) * 3;
+          a.fillRect(gx, gy, 2, 2); e.fillRect(gx, gy, 2, 2);
+        }
+      }
+    }
+    const tCol = new THREE.CanvasTexture(cCol), tEm = new THREE.CanvasTexture(cEm);
+    for (const t of [tCol, tEm]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
+    const m = new THREE.MeshStandardMaterial({ map: tCol, emissiveMap: tEm, vertexColors: true, roughness: 0.92, metalness: 0 });
+    m.emissive.setScalar(1);
+    m.emissiveIntensity = 2.6;
+    this.setTex.push(tCol, tEm); this.setMats.push(m);
+    this._cityM = m;
+    return m;
+  }
+
+  /** a block is a box: long facades carry windows, the blind ends and the roof are plain wall; roof snow apart */
+  _blockGeos(list) {
+    const bodies = [], snows = [];
+    const plainUV = (g) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 31.5 / 32, 0.5 / 16); };
+    const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
+    const col = new THREE.Color();
+    for (const b of list) {
+      const rnd = mulberry32(b.seed);
+      const sink = 5.6, Hh = b.floors * 2.8 + 0.5;
+      const g = new THREE.BoxGeometry(b.len, Hh + sink, b.dep);
+      const uv = g.attributes.uv;
+      const rows = b.floors + 2;
+      // faces: +x, -x, +y, -y, +z, -z (4 vertices each)
+      for (let f = 0; f < 6; f++) {
+        const span = f >= 4 ? b.len : f <= 1 && b.tower ? b.dep : 0;
+        const cu = span ? Math.max(1, Math.round(span / 3)) : 0, cv = span ? rows : 0;
+        const u0 = span ? Math.floor(rnd() * (31 - cu + 1)) : 31.5, v0 = span ? Math.floor(rnd() * (16 - cv + 1)) : 0.5;
+        for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, (u0 + uv.getX(i) * cu) / 32, (v0 + uv.getY(i) * cv) / 16); }
+      }
+      col.set(b.tint);
+      tint(g, col);
+      g.translate(0, (Hh + sink) / 2 - sink, 0);
+      const parts = [g];
+      if (b.floors > 5) {
+        // lift machine room on the roof of the tall ones
+        const lm = new THREE.BoxGeometry(4, 2.6, 5); plainUV(lm); tint(lm, col); lm.translate(b.len * 0.18, Hh + 1.3, 0); parts.push(lm);
+        const ls = new THREE.BoxGeometry(4.3, 0.3, 5.3); ls.translate(b.len * 0.18, Hh + 2.75, 0); snows.push([ls, b]);
+      }
+      const sn = new THREE.BoxGeometry(b.len + 0.3, 0.35, b.dep + 0.3); sn.translate(0, Hh + 0.17, 0); snows.push([sn, b]);
+      _m4.compose(_v.set(b.x, b.y, b.z), _q.setFromAxisAngle(_up, b.ry), _s.set(1, 1, 1));
+      for (const p of parts) { p.applyMatrix4(_m4); bodies.push(p); }
+    }
+    for (const [sn, b] of snows) { _m4.compose(_v.set(b.x, b.y, b.z), _q.setFromAxisAngle(_up, b.ry), _s.set(1, 1, 1)); sn.applyMatrix4(_m4); }
+    const body = mergeGeometries(bodies, false), snow = mergeGeometries(snows.map((x) => x[0]), false);
+    bodies.forEach((g) => g.dispose()); snows.forEach((x) => x[0].dispose());
+    body.computeBoundingSphere(); snow.computeBoundingSphere();
+    return { body, snow };
+  }
+
+  /** deterministic blocks for segment i (story only, the last `city.from` metres before the finish) */
+  _cityBlocks(i) {
+    const C = this.map.city, fin = this.level.finishS;
+    if (!C || fin === undefined || i < 0) return null;
+    if (!this._cityCache) this._cityCache = new Map();
+    if (this._cityCache.has(i)) return this._cityCache.get(i);
+    const out = [];
+    const s0 = i * SEG;
+    if (s0 + SEG > fin - C.from && s0 < fin - 40) {
+      const tr = this.track, rnd = mulberry32(tr.seed * 53 + i * 211);
+      const tints = [PAL.panelGrey, PAL.panelGrey, PAL.panelBeige, PAL.stalinka];
+      for (const side of [-1, 1]) {
+        const n = 1 + (rnd() < 0.55 ? 1 : 0);
+        for (let k = 0; k < n; k++) {
+          const s = s0 + (k + 0.5) * (SEG / n) + (rnd() - 0.5) * 12;
+          const tall = rnd() < 0.4, tower = tall && rnd() < 0.5;
+          const floors = tall ? 9 : 5;
+          const len = tower ? 17 + rnd() * 3 : tall ? 34 + rnd() * 14 : 40 + rnd() * 22;
+          const dep = tower ? 17 : 12;
+          const r1 = rnd(), r2 = rnd(), r3 = rnd();
+          if (s < fin - C.from || s > fin - 40) continue;
+          if (this.map.headframes && i % 4 === 2 && side > 0) continue; // the mine headframe stands there
+          const h = this.level.nearHouse(s, 60);
+          if (h && h.side === side) continue;
+          const [wl, wr] = tr.halfWidths(s);
+          const edge = side > 0 ? wr : wl;
+          const half = tower ? dep / 2 : len / 2; // slabs stand across the slope: the long facade looks up the run
+          const off = Math.min(126 - half, edge + 36 + half + r1 * 40);
+          if (off < edge + 30 + half) continue;
+          const x = tr.cx(s) + side * off;
+          const ry = tower ? Math.PI / 2 - Math.atan(tr.dcx(s)) : -Math.atan(tr.dcx(s)) + (r2 - 0.5) * 0.12;
+          // stand on the lowest corner; the body reaches 5.6 m below, so slopes never show a gap
+          const ca = Math.cos(ry), sa = Math.sin(ry);
+          let y = Infinity;
+          for (const [lx, lz] of [[0, 0], [-len / 2, -dep / 2], [len / 2, -dep / 2], [-len / 2, dep / 2], [len / 2, dep / 2]]) {
+            const wx = x + lx * ca + lz * sa, wz = -s - lx * sa + lz * ca;
+            y = Math.min(y, tr.terrainY(wx, -wz));
+          }
+          out.push({ x, y: y - 0.2, z: -s, s, ry, len, dep, floors, tower, tint: tints[Math.floor(r3 * (floors > 5 ? 3 : 4))], seed: tr.seed * 7 + i * 31 + k * 5 + (side > 0 ? 1 : 0), half: Math.max(len, dep) / 2 + 2 });
+        }
+      }
+    }
+    this._cityCache.set(i, out);
+    return out;
+  }
+
+  /** is (x, s) inside a city block footprint (trees keep out)? */
+  _inCity(x, s) {
+    if (!this.map.city || this.level.finishS === undefined) return false;
+    const i = Math.floor(s / SEG);
+    for (let k = i - 1; k <= i + 1; k++) {
+      const list = this._cityBlocks(k);
+      if (list) for (const b of list) if (Math.abs(b.s - s) < b.half && Math.abs(b.x - x) < b.half) return true;
+    }
+    return false;
   }
 
   _spawnSet(it) {
