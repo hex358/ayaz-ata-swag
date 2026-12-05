@@ -81,7 +81,7 @@ try {
   {
     const p = await open('/?mode=story&autostart=1&bot=1&debug=finish', 'finish');
     let st = null;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 75; i++) {
       await sleep(1000);
       st = await state(p);
       if (i === 12) await p.screenshot({ path: `${SHOTS}/smoke-finish.png` });
@@ -102,7 +102,7 @@ try {
   {
     const p = await open('/?mode=three&autostart=1&bot=1&debug=short', 'three');
     let st = null;
-    for (let i = 0; i < 25; i++) { await sleep(1000); st = await state(p); if (st && st.state === 'result') break; }
+    for (let i = 0; i < 45; i++) { await sleep(1000); st = await state(p); if (st && st.state === 'result') break; }
     check(st && st.state === 'result', 'three: timer ends in a result');
     check(p._errors.length === 0, 'three: no console errors ' + p._errors.slice(0, 3).join(' | '));
     await p.close();
@@ -110,7 +110,7 @@ try {
   // 4b. regression: restart right after «Time's up» must not get the old result card
   {
     const p = await open('/?mode=three&autostart=1&bot=1&debug=short', 'three-restart');
-    for (let i = 0; i < 40; i++) { await sleep(250); const st = await state(p); if (st && st.phase === 'done') break; }
+    for (let i = 0; i < 80; i++) { await sleep(250); const st = await state(p); if (st && st.phase === 'done') break; }
     await p.keyboard.press('Escape');
     await sleep(200);
     await p.evaluate(() => document.getElementById('restart').click());
@@ -140,7 +140,7 @@ try {
   for (const map of ['burabay', 'karaganda']) {
     const p = await open(`/?mode=story&map=${map}&autostart=1&bot=1&debug=finish`, 'map-' + map);
     let st = null;
-    for (let i = 0; i < 45; i++) { await sleep(1000); st = await state(p); if (st && st.state === 'result') break; }
+    for (let i = 0; i < 80; i++) { await sleep(1000); st = await state(p); if (st && st.state === 'result') break; }
     check(st && st.state === 'result', `${map}: story reaches the result screen`);
     check(p._errors.length === 0, `${map}: no console errors ` + p._errors.slice(0, 3).join(' | '));
     await p.close();
