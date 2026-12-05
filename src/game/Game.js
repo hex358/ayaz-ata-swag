@@ -18,6 +18,7 @@ import { t, lines } from '../ui/i18n.js';
 const STORY_TIME = 420; // 23:53:00 -> 00:00:00
 const THREE_TIME = 180;
 const _v = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
 const NIGHT_C = {
   fogDusk: new THREE.Color(0x9a8f9e), fogNight: new THREE.Color(0x1d2540),
   hemiDusk: new THREE.Color(0xa9bcdf), hemiNight: new THREE.Color(0x6f86b8),
@@ -63,6 +64,14 @@ export class Game {
     this.world = new World(scene, this.track, this.level, { t, map: this.map });
     this.fx = new FX(scene);
     this.tracks = new SkiTracks(scene);
+    // charge ring: grows at the skis while the jump is being loaded
+    this.chargeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.78, 48),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.lantern).multiplyScalar(2.2), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
+    );
+    this.chargeRing.renderOrder = 6;
+    this.chargeRing.visible = false;
+    scene.add(this.chargeRing);
     this.rig = createAyazAta();
     this.rig.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(this.rig.group);
@@ -212,6 +221,7 @@ export class Game {
     const banked = this.combo.update(dt);
     if (banked > 0) { this.score += banked; this.ui.trickBank(banked); this.audio.sfx('comboUp', { mult: 1 }); }
     this.tracks.update(P);
+    this._chargeRing(dt);
     // spray
     if (P.onGround && P.state === 'ride' && P.speed > 4) this.fx.spray(P.pos, P.vel, clamp(P.speed / 30, 0, 1), P.carve || 0, P.powder);
     _v.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
@@ -234,6 +244,22 @@ export class Game {
     // story finish
     if (this.mode === 'story' && P.s >= this.finishS - 20 && !this.finished) this._reachFinish();
     this._hud(dt);
+  }
+
+  _chargeRing(dt) {
+    const P = this.player, R = this.chargeRing;
+    const on = P.charging && P.onGround && P.state === 'ride';
+    if (!on) { if (R.visible) { R.material.opacity *= 0.7; if (R.material.opacity < 0.02) R.visible = false; } this.chargeFull = false; return; }
+    R.visible = true;
+    const c = P.charge || 0;
+    const full = c >= 0.999;
+    const pulse = full ? 1 + Math.sin(this.elapsed * 22) * 0.08 : 1;
+    R.position.set(P.pos.x, P.pos.y + 0.06, P.pos.z);
+    R.quaternion.setFromUnitVectors(_up, P.normal);
+    R.rotateX(-Math.PI / 2);
+    R.scale.setScalar((0.7 + c * 0.9) * pulse);
+    R.material.opacity = 0.3 + c * 0.6;
+    if (full && !this.chargeFull) { this.chargeFull = true; this.audio.sfx('trickTick', { step: 4 }); }
   }
 
   _hud(dt) {
@@ -693,6 +719,7 @@ export class Game {
     this.sky.dispose();
     this.fx.dispose();
     this.tracks.mesh.geometry.dispose(); this.tracks.mesh.material.dispose();
+    this.chargeRing.geometry.dispose(); this.chargeRing.material.dispose();
     if (this.sun.shadow.map) this.sun.shadow.map.dispose();
     this.sun.dispose();
     if (this.pup) this.scene.remove(this.pup.group);
