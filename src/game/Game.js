@@ -6,6 +6,7 @@ import { getMap } from '../world/maps.js';
 import { World } from '../world/World.js';
 import { Sky } from '../world/Sky.js';
 import { FX } from '../world/FX.js';
+import { Props } from '../world/Props.js';
 import { SkiTracks } from '../world/SkiTracks.js';
 import { PAL } from '../world/palette.js';
 import * as M from '../world/models.js';
@@ -63,6 +64,10 @@ export class Game {
     this.sky = new Sky(scene, this.map);
     this.world = new World(scene, this.track, this.level, { t, map: this.map });
     this.fx = new FX(scene);
+    this.fx.track = this.track; // little snowballs roll on the snow
+    this.props = new Props(scene, this.track); // knockable toys
+    this.stopT = 0; // hit-stop left, s
+    this.ballAcc = 0;
     this.tracks = new SkiTracks(scene);
     // charge ring: grows at the skis while the jump is being loaded
     this.chargeRing = new THREE.Mesh(
@@ -132,7 +137,35 @@ export class Game {
     this.audio.sfx('go');
     this.ui.toast(t('go'), 'gold');
     this._hud(0);
+    if ((new URLSearchParams(location.search).get('debug') || '').includes('props')) this._debugProps();
   }
+
+  /** ?debug=props: a row of knockables straight down the start line (screenshots, feel checks) */
+  _debugProps() {
+    const P = this.player, s0 = P.s, u0 = P.pos.x - this.track.cx(s0);
+    const row = [
+      { type: 'snowman', s: s0 + 26, u: u0 },
+      { type: 'gifts', s: s0 + 42, u: u0 + 0.2 },
+      { type: 'pile', s: s0 + 58, u: u0 - 0.2 },
+      { type: 'gatepair', s: s0 + 74, u: u0 + 3, color: 'red' },
+      { type: 'lantern', s: s0 + 90, u: u0 + 0.6 },
+      { type: 'sign', s: s0 + 106, u: u0, key: 'tut_jump', face: 0 },
+      { type: 'skier', s: s0 + 124, u: u0, speed: 0 },
+      { type: 'snowman', s: s0 + 140, u: u0 + 0.3 },
+      { type: 'fence', s: s0 + 160, u0: u0 - 4, u1: u0 + 4 },
+    ];
+    for (const it of row) {
+      const e = this.world._spawn(it);
+      if (!e) continue;
+      if (e.posts) { e.x -= e.postX; e.obj.position.x = e.x; } // a post right on the line
+      if (e.type === 'skier') e.move = 'stand';
+      this.world.entities.push(e);
+      const seg = this.world.segs.get(Math.floor(it.s / 100));
+      if (seg) seg.push(e);
+    }
+  }
+
+  _hitStop(t) { this.stopT = Math.max(this.stopT, t); }
 
   _applyNight(k) {
     const S = this.sky;
@@ -147,6 +180,8 @@ export class Game {
   // ------------------------------------------------------------------ frame
   update(dt, input) {
     const P = this.player;
+    // hit-stop: a few frames of near standstill sell an impact
+    if (this.stopT > 0) { this.stopT -= dt; dt *= 0.06; }
     if (this.phase === 'intro') {
       this.introT += dt;
       // slow orbit around Ayaz Ata at the start gate
@@ -173,6 +208,8 @@ export class Game {
     }
 
     this.world.update(dt, P.s, P.pos);
+    this.props.update(dt, P);
+    if (this.props.impactN) this._propImpacts();
     this.camRig.update(dt, P);
     const progress = this.mode === 'story' ? clamp(P.s / this.finishS, 0, 1) : clamp(P.s / 8000, 0, 1);
     this.sky.update(dt, this.camera, progress);
@@ -222,8 +259,14 @@ export class Game {
     if (banked > 0) { this.score += banked; this.ui.trickBank(banked); this.audio.sfx('comboUp', { mult: 1 }); }
     this.tracks.update(P);
     this._chargeRing(dt);
-    // spray
-    if (P.onGround && P.state === 'ride' && P.speed > 4) this.fx.spray(P.pos, P.vel, clamp(P.speed / 30, 0, 1), P.carve || 0, P.powder);
+    // spray: fine powder, chunky clods and now and then a little snowball that rolls away
+    if (P.onGround && P.state === 'ride' && P.speed > 4) {
+      const sp01 = clamp(P.speed / 30, 0, 1), cv = P.carve || 0;
+      this.fx.spray(P.pos, P.vel, sp01, cv, P.powder);
+      this.fx.sprayChunks(P.pos, P.vel, sp01, cv, P.powder);
+      this.ballAcc += dt * sp01 * (Math.abs(cv) * 2.2 + (P.powder ? 2.5 : 0) + (P.sliding ? 3 : 0));
+      if (this.ballAcc >= 1) { this.ballAcc = Math.min(1, this.ballAcc - 1); this.fx.snowballs(P.pos, P.vel, 1, -Math.sign(cv)); }
+    }
     _v.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
     this.fx.speedLines(this.camera.position, _v, clamp(P.speed / 34, 0, 1));
     this.app.pipeline.grade.uniforms.uSpeed.value = clamp((P.speed - 22) / 16, 0, 1) * 0.9 + (P.boostT > 0 ? 0.5 : 0);
@@ -288,7 +331,10 @@ export class Game {
     for (const ev of P.events) {
       switch (ev.type) {
         case 'jump': this.audio.sfx('jump'); break;
-        case 'skid': this.fx.skid(P.pos, P.vel, ev.amount, ev.side); break;
+        case 'skid':
+          this.fx.skid(P.pos, P.vel, ev.amount, ev.side);
+          if (Math.random() < ev.amount * 0.12) this.fx.snowballs(P.pos, P.vel, 1, -ev.side);
+          break;
         case 'trickTick': this.audio.sfx('trickTick', { step: ev.step }); break;
         case 'land': {
           this.ui.trickLive('');
@@ -297,6 +343,8 @@ export class Game {
           this.fx.land(P.pos, hard);
           if (!ev.clean) this.fx.skid(P.pos, P.vel, 0.6, P.skidSide || 1);
           this.camRig.shake((ev.clean ? 0.2 : 0.3) + hard * 0.45, 0.25);
+          this.camRig.kick(0.5 + hard * 2.8); // the camera dips into the landing and springs back
+          if (hard > 0.15) this.fx.snowballs(P.pos, P.vel, 1 + Math.round(hard * 4));
           const r = this.combo.land(ev);
           if (r) {
             this.ui.trickChain(r.label, this.combo.base, this.combo.mult, r.clean);
@@ -309,6 +357,9 @@ export class Game {
           this.audio.sfx('crash');
           this.fx.poof(P.pos, 50, 0.5);
           this.camRig.shake(0.9, 0.45);
+          this.camRig.kick(2.2, 1.2);
+          this._hitStop(0.06);
+          this.fx.snowballs(P.pos, P.vel, 4);
           this.ui.toast(t('crash'), 'red');
           const lost = this.combo.fail();
           if (lost > 0) { this.ui.trickFail(); this.audio.sfx('trickFail'); }
@@ -380,6 +431,11 @@ export class Game {
           e.used = true;
           if (Math.abs(px - e.x) < 3.1) { this._comboBonus('bonus_slalom', 120); this.audio.sfx('checkpoint'); }
         }
+        if (!crashed && e.obj && Math.abs(s - e.s) < 1.5) this._flagTouch(e);
+        continue;
+      }
+      if (e.posts) {
+        if (!crashed && py < e.top && (e.touchT || 0) < this.elapsed) this._signTouch(e, px, pz);
         continue;
       }
       if (e.checkpoint) {
@@ -406,7 +462,10 @@ export class Game {
         continue;
       }
       if (e.fence) {
-        if (!crashed && Math.abs(s - e.s) < 0.7 && px > e.fence.x0 && px < e.fence.x1 && py < e.top) { if (P.crash('fence')) e.hit = true; }
+        if (!crashed && Math.abs(s - e.s) < 0.7 && px > e.fence.x0 && px < e.fence.x1 && py < e.top) {
+          if (P.crash('fence')) { e.hit = true; this._fenceHit(e, 2.6); }
+          else if (!e.wob) { e.wob = true; this._fenceHit(e, 1.1); } // blinking through it: it still shakes
+        }
         continue;
       }
       if (!(e.solid || e.soft) || crashed) continue;
@@ -416,12 +475,9 @@ export class Game {
       const top = e.top ?? (e.y + 3);
       if (d < r && py < top) {
         if (e.soft) {
-          if (e.type === 'skier') { P.bump(0.75); this.audio.sfx('snowPoof'); this.ui.toast(t('bonus_poof')); e.soft = false; continue; }
-          W.remove(e);
-          this.fx.poof(new THREE.Vector3(e.x, e.y + 0.5, e.z), 60, 0.55);
-          this.audio.sfx('snowPoof');
-          P.bump(0.82);
-          this._comboBonus('bonus_poof', 50);
+          this._knock(e);
+        } else if (e.lamp && (P.state !== 'air' || py < top - 0.4)) {
+          this._lampTouch(e, dx, dz, r);
         } else if (P.state !== 'air' || py < top - 0.4) {
           // where did the path enter the obstacle? the angle there decides: brush past or crash
           const evz = e.move === 'up' ? e.speed : 0; // ratraks climb toward the rider
@@ -458,6 +514,121 @@ export class Game {
         this._comboBonus('bonus_near', 150);
       }
     }
+  }
+
+  /** a soft toy is hit: it flies apart (Props), a puff, a thud, a 40 ms hit-stop, the camera takes the punch */
+  _knock(e) {
+    const P = this.player;
+    _w.set(e.x, e.y + 0.5, e.z);
+    if (e.type === 'skier') {
+      P.bump(0.75);
+      this.audio.sfx('snowPoof');
+      this.ui.toast(t('bonus_poof'));
+      e.soft = false;
+      e.move = 'knocked'; // Props has him now: he tumbles, lies a moment, hops back up and skis on
+      this.props.skier(e, P.vel, (o, ent) => this._skierUp(o, ent));
+      this.fx.poof(_w, 30, 0.45);
+    } else {
+      if (e.type === 'snowman') this.props.snowman(e, P.vel);
+      else if (e.type === 'pile') this.props.pile(e, P.vel);
+      else if (e.type === 'gifts') this.props.gifts(e, P.vel);
+      this.world.remove(e);
+      this.fx.poof(_w, e.type === 'gifts' ? 26 : 60, 0.55);
+      this.audio.sfx('snowPoof');
+      P.bump(e.type === 'gifts' ? 0.9 : 0.82);
+      this._comboBonus('bonus_poof', 50);
+    }
+    this.audio.sfx(e.type === 'gifts' ? 'woodKnock' : 'snowThud', { v: 0.85 });
+    this._hitStop(0.04);
+    this.camRig.kick(0.6, 0.8);
+    this.camRig.shake(0.22, 0.15);
+    P.wobbleT = Math.max(P.wobbleT, 0.3);
+  }
+
+  /** the knocked skier is back on his skis: carry on down from where he stands */
+  _skierUp(o, e) {
+    e.s = -o.position.z; e.z = o.position.z; e.x = o.position.x; e.y = o.position.y;
+    if (e.speed > 0) { e.u0 = o.position.x - this.track.cx(e.s) - Math.sin(this.world.time * 0.9 + e.phase) * 4; e.move = 'down'; }
+    else e.move = 'stand';
+  }
+
+  /** slalom poles: brushed ones whip down and spring back; at speed they pop out and cartwheel */
+  _flagTouch(e) {
+    const P = this.player, kids = e.obj.children;
+    for (let i = kids.length - 1; i >= 0; i--) {
+      const f = kids[i];
+      const fx = e.x + f.position.x, fz = e.z + f.position.z;
+      if (Math.abs(P.pos.x - fx) > 0.6 || Math.abs(P.pos.z - fz) > 0.9 || P.pos.y > e.y + 2) continue;
+      if ((f.userData.hitT || 0) > this.elapsed) continue;
+      f.userData.hitT = this.elapsed + 0.6;
+      const sp = P.speed || 1;
+      if (sp > 17) this.props.flag(f, P.vel);
+      else this.props.sway(f, P.vel.x / sp, P.vel.z / sp, 3 + sp * 0.2, 'flag');
+      this.audio.sfx('woodKnock', { v: 0.35 + Math.min(0.5, sp / 40) });
+      this.fx.poof(_v.set(fx, e.y, fz), 8, 0.25);
+    }
+  }
+
+  /** sign posts: brushing one makes the board wobble (signs never stop you) */
+  _signTouch(e, px, pz) {
+    const c = Math.cos(e.ry), sn = Math.sin(e.ry), R = e.postR + 0.45;
+    for (let k = -1; k <= 1; k += 2) {
+      const qx = e.x + c * e.postX * k, qz = e.z - sn * e.postX * k;
+      if ((px - qx) * (px - qx) + (pz - qz) * (pz - qz) > R * R) continue;
+      e.touchT = this.elapsed + 0.5;
+      const P = this.player, sp = P.speed || 1;
+      this.props.sway(e.obj, P.vel.x / sp, P.vel.z / sp, 0.6 + sp * 0.05, 'sign');
+      this.audio.sfx('woodKnock', { v: 0.4 + Math.min(0.5, sp / 40) });
+      this.fx.poof(_v.set(qx, P.pos.y, qz), 10, 0.3);
+      P.bump(0.97);
+      P.wobbleT = Math.max(P.wobbleT, 0.25);
+      return;
+    }
+  }
+
+  /**
+   * A lantern never throws you: the rider slides round the post on his own line (sidestep only,
+   * heading kept), a straight hit costs some speed, and the lantern swings on its post.
+   */
+  _lampTouch(e, dx, dz, r) {
+    const P = this.player, vh = Math.hypot(P.vel.x, P.vel.z);
+    if (vh < 0.5) { const l = Math.hypot(dx, dz) || 1; P.pos.x = e.x + (dx / l) * r; P.pos.z = e.z + (dz / l) * r; return; }
+    const ux = P.vel.x / vh, uz = P.vel.z / vh;
+    const off = dx * -uz + dz * ux; // side offset from the post, across the travel direction
+    const want = (off < 0 ? -1 : 1) * r;
+    P.pos.x += -uz * (want - off); P.pos.z += ux * (want - off);
+    if (P.onGround) P.pos.y = this.track.ground(P.pos.x, P.s);
+    if ((e.touchT || 0) > this.elapsed) return;
+    e.touchT = this.elapsed + 0.5;
+    const head = 1 - Math.min(1, Math.abs(off) / r); // 1 = dead centre
+    this.props.sway(e.obj, ux, uz, 1.5 + vh * (0.12 + 0.2 * head), 'lamp');
+    this.audio.sfx('woodKnock', { v: 0.4 + 0.5 * head });
+    this.camRig.shake(0.15 + 0.15 * head, 0.15);
+    P.bump(1 - 0.3 * head);
+    P.wobbleT = Math.max(P.wobbleT, 0.35);
+    this.fx.poof(_v.set(e.x, P.pos.y + 0.6, e.z), 10, 0.3);
+  }
+
+  /** the orange fence leans back from the hit and wobbles */
+  _fenceHit(e, k) {
+    const P = this.player, sp = P.speed || 1;
+    this.props.sway(e.obj, 0, P.vel.z / sp || -1, k, 'fence');
+    this.audio.sfx('woodKnock', { v: Math.min(1, 0.4 + k * 0.25) });
+    if (k > 2) this._hitStop(0.05);
+  }
+
+  /** pieces hitting the snow: one thud for the loudest, a puff for the big snow ones */
+  _propImpacts() {
+    const pr = this.props, P = this.player;
+    let best = null;
+    for (let i = 0; i < pr.impactN; i++) {
+      const im = pr.impacts[i];
+      const dx = im.x - P.pos.x, dz = im.z - P.pos.z;
+      if (dx * dx + dz * dz > 1600) continue;
+      if (!best || im.v > best.v) best = im;
+      if (im.snow && im.v > 5) this.fx.poof(_w.set(im.x, im.y - 0.6, im.z), 6, 0.3);
+    }
+    if (best) this.audio.sfx(best.snow ? 'snowThud' : 'woodKnock', { v: clamp(best.v / 10, 0.15, 0.75) });
   }
 
   _comboBonus(key, pts, toast = true) {
@@ -718,6 +889,7 @@ export class Game {
     this.world.dispose();
     this.sky.dispose();
     this.fx.dispose();
+    this.props.dispose();
     this.tracks.mesh.geometry.dispose(); this.tracks.mesh.material.dispose();
     this.chargeRing.geometry.dispose(); this.chargeRing.material.dispose();
     if (this.sun.shadow.map) this.sun.shadow.map.dispose();

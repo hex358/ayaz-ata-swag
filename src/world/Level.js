@@ -295,7 +295,11 @@ export class Level {
           break;
         }
         case 'snowmen':
-          for (let k = 0; k < 2 + Math.floor(d * 2); k++) add({ type: 'snowman', s: s + R(-12, 12), u: R(-w * 0.8, w * 0.8), soft: true });
+          for (let k = 0; k < 2 + Math.floor(d * 2); k++) {
+            const sm = { type: 'snowman', s: s + R(-12, 12), u: R(-w * 0.8, w * 0.8), soft: true };
+            // a little stack of presents beside him (no extra random draws: the rest of the level stays the same)
+            if (add(sm)) add({ type: 'gifts', s: sm.s + 1.6, u: sm.u + (sm.u > 0 ? -1.5 : 1.5), soft: true });
+          }
           break;
         case 'piles':
           for (let k = 0; k < 4; k++) add({ type: 'pile', s: s + R(-15, 15), u: R(-w * 0.8, w * 0.8), soft: true });

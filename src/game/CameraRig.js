@@ -1,16 +1,21 @@
 // Chase camera: low and close behind the rider, looks into the turn and banks with the carve,
 // widens FOV with speed, shakes on landings, pulls back in the air,
 // can be handed a cinematic target (houses, Medeu).
+// The offset to the rider rides on a spring-damper: a small overshoot after landings and kicks,
+// a touch of lag in fast turns, the distance itself never stretches with speed.
 import * as THREE from 'three';
 import { clamp, smooth } from '../world/Track.js';
 
 const _p = new THREE.Vector3();
 const _l = new THREE.Vector3();
 const _f = new THREE.Vector3();
+const _s = new THREE.Vector3();
 
 const BACK = 4.8, BACK_SPEED = 1.6, BACK_AIR = 1.4;
 const UP = 1.9, UP_AIR = 0.5;
 const CLEAR = 0.9; // never closer to the snow than this
+const SPRING_W = 10;   // rad/s: how fast the offset follows
+const SPRING_Z = 0.6;  // damping ratio: < 1 overshoots a little (~10 %)
 
 export class CameraRig {
   constructor(camera, track) {
@@ -25,7 +30,8 @@ export class CameraRig {
     this.roll = 0;
     this.side = 0;
     this.airK = 0;
-    this.off = new THREE.Vector3(0, UP, BACK); // camera relative to the rider (smoothed)
+    this.off = new THREE.Vector3(0, UP, BACK); // camera relative to the rider (spring)
+    this.offVel = new THREE.Vector3();
     this.lookOff = new THREE.Vector3(0, 0.85, -6);
   }
 
@@ -34,6 +40,13 @@ export class CameraRig {
   }
 
   shake(a = 0.4, t = 0.35) { this.shakeA = Math.max(this.shakeA, a); this.shakeT = Math.max(this.shakeT, t); }
+
+  /** a punch into the spring: down (m/s) dips the camera, push (m/s) shoves it along the travel direction */
+  kick(down = 1, push = 0) {
+    if (this.cine) return;
+    this.offVel.y -= down;
+    if (push) this.offVel.addScaledVector(this.dir, push);
+  }
 
   setCinematic(pos, look) { this.cine = { pos: pos.clone(), look: look.clone() }; }
   clearCinematic() { this.cine = null; }
@@ -75,12 +88,21 @@ export class CameraRig {
       this.pos.lerp(this.cine.pos, kp);
       this.look.lerp(this.cine.look, kl);
       this.off.copy(this.pos).sub(player.pos);
+      this.offVel.set(0, 0, 0);
       this.lookOff.copy(this.look).sub(player.pos);
     } else {
-      // smooth the offset, not the position: the distance stays put at any speed
-      const kp = instant ? 1 : 1 - Math.exp(-dt * 9);
+      // spring the offset, not the position: the distance stays put at any speed
       const kl = instant ? 1 : 1 - Math.exp(-dt * 12);
-      this.off.lerp(_p.sub(player.pos), kp);
+      _p.sub(player.pos);
+      if (instant) { this.off.copy(_p); this.offVel.set(0, 0, 0); }
+      else {
+        const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+        for (let i = 0; i < n; i++) {
+          _s.copy(_p).sub(this.off).multiplyScalar(SPRING_W * SPRING_W).addScaledVector(this.offVel, -2 * SPRING_Z * SPRING_W);
+          this.offVel.addScaledVector(_s, h);
+          this.off.addScaledVector(this.offVel, h);
+        }
+      }
       this.lookOff.lerp(_l.sub(player.pos), kl);
       this.pos.copy(player.pos).add(this.off);
       this.look.copy(player.pos).add(this.lookOff);

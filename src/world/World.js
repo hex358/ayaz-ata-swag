@@ -724,6 +724,20 @@ export class World {
         o = M.createSnowPile(); e.r = 1.0; e.soft = true; e.top = gy + 1;
         break;
       }
+      case 'gifts': {
+        // a little stack of presents (knockable: Props.gifts sends every box tumbling)
+        o = new THREE.Group();
+        const cols = ['red', 'green', 'gold', 'teal'], c0 = Math.abs(Math.round(s * 7.3)) % 4;
+        const at = [[-0.27, 0, 0.05, 0.3], [0.27, 0, -0.04, -0.25], [0.02, 0.44, 0.01, 0.7]];
+        for (let i = 0; i < at.length; i++) {
+          const b = M.createGift(cols[(c0 + i) % 4]);
+          b.position.set(at[i][0], at[i][1], at[i][2]); b.rotation.y = at[i][3];
+          b.traverse((m) => { if (m.isMesh) m.castShadow = false; }); // no new shadow casters
+          o.add(b);
+        }
+        e.r = 0.75; e.soft = true; e.top = gy + 1.1;
+        break;
+      }
       case 'kicker': {
         const r = { s0: s, x0: x, w: it.w, L: it.L, H: it.H };
         tr.addRamp(r);
@@ -778,6 +792,13 @@ export class World {
         e.r = 0; // never blocks
         o.rotation.y = it.face !== undefined ? it.face : it.u > 0 ? -0.35 : 0.35;
         if (it.big) o.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+        {
+          // two posts the rider can brush (the board wobbles); sizes as models.createSign makes them
+          const L = txt.split('\n'), sc = it.big ? 2.3 : 1.6;
+          const W = Math.min(3.4, Math.max(1.4, 0.5 + Math.max(...L.map((l) => [...l].length)) * 0.13 + (it.arrow ? 0.45 : 0)));
+          e.posts = true; e.ry = o.rotation.y; e.postX = (W / 2 - 0.22) * sc; e.postR = 0.07 * sc;
+          e.top = gy + (1.1 + 0.3 + 0.28 * L.length) * sc;
+        }
         break;
       }
       case 'gate': {

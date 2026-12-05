@@ -21,6 +21,7 @@ export class Kit {
     this.voices = 0;
     this.maxVoices = 170;     // hard cap for everything (SFX may use the headroom)
     this.musicVoiceCap = 110; // music stops adding notes above this
+    this.pitch = 1;           // one-shot pitch multiplier (sfx jitter); 1 outside a jittered sfx call
   }
 
   r() { return this.rng(); }
@@ -52,7 +53,7 @@ export class Kit {
     const o = this.ctx.createOscillator();
     if (this.waves[wave]) o.setPeriodicWave(this.waves[wave]);
     else o.type = wave;
-    o.frequency.setValueAtTime(freq, t);
+    o.frequency.setValueAtTime(freq * this.pitch, t);
     o._t0 = t;
     return o;
   }
@@ -63,7 +64,7 @@ export class Kit {
     if (this.busy()) return t;
     const ctx = this.ctx;
     const osc = this._osc(o.wave || 'sine', o.freq, t);
-    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.glide ?? o.d ?? 0.2));
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to * this.pitch, t + (o.glide ?? o.d ?? 0.2));
     if (o.detune) osc.detune.setValueAtTime(o.detune, t);
     const g = this._env();
     const nodes = [osc, g];
@@ -113,8 +114,8 @@ export class Kit {
     if (o.rate) src.playbackRate.value = o.rate;
     const f = ctx.createBiquadFilter();
     f.type = o.ft || 'bandpass';
-    f.frequency.setValueAtTime(o.f || 1000, t);
-    if (o.fTo) f.frequency.exponentialRampToValueAtTime(o.fTo, t + (o.fDur ?? (o.a ?? 0.005) + (o.d ?? 0.2)));
+    f.frequency.setValueAtTime((o.f || 1000) * this.pitch, t);
+    if (o.fTo) f.frequency.exponentialRampToValueAtTime(o.fTo * this.pitch, t + (o.fDur ?? (o.a ?? 0.005) + (o.d ?? 0.2)));
     f.Q.value = o.q ?? 1;
     const g = this._env();
     const nodes = [src, f, g];
@@ -155,6 +156,7 @@ export class Kit {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    rate *= this.pitch;
     src.playbackRate.value = rate;
     const g = ctx.createGain();
     g.gain.value = gain; // static

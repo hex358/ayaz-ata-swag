@@ -12,6 +12,12 @@ const idx = (x, len) => Math.min(len - 1, Math.max(0, Math.floor(num(x, 0))));
 export const MIN_GAP = {
   uiHover: 0.05, uiClick: 0.03, uiBack: 0.05, trickTick: 0.035, snowPoof: 0.05,
   land: 0.08, landPerfect: 0.08, jump: 0.08, nearMiss: 0.12, countdown: 0.2, puppyBark: 0.3,
+  woodKnock: 0.06, snowThud: 0.05,
+};
+
+/** Effects heard again and again get a random pitch of ±this share each time (never the same twice). */
+export const JITTER = {
+  pickup: 0.05, land: 0.05, trickTick: 0.05, snowPoof: 0.05, nearMiss: 0.05, woodKnock: 0.05, snowThud: 0.05,
 };
 
 export function makeSfx(eng) {
@@ -249,6 +255,22 @@ export function makeSfx(eng) {
       K.noise(D, t, { ft: 'lowpass', f: 1900, fTo: 380, q: 0.6, gain: 0.34, a: 0.012, d: 0.32 });
       K.tone(D, t, { freq: 125, to: 60, glide: 0.1, gain: 0.17, a: 0.004, d: 0.12 });
     },
+
+    // a toy knock on wood: lantern posts, sign posts, fence rails, slalom poles
+    woodKnock(t, { v = 0.6 } = {}) {
+      const k = clamp(num(v, 0.6), 0.1, 1);
+      K.tone(DR, t, { wave: 'tri', freq: 560, to: 410, glide: 0.05, gain: 0.16 * k + 0.05, a: 0.002, d: 0.07, bp: 950, q: 2.4 });
+      K.tone(D, t, { freq: 190, to: 120, glide: 0.06, gain: 0.12 * k, a: 0.002, d: 0.08 });
+      K.noise(D, t, { ft: 'bandpass', f: 2100, q: 2, gain: 0.07 * k, a: 0.001, d: 0.025 });
+      if (k > 0.5) K.tone(DR, t + 0.075, { wave: 'tri', freq: 470, to: 360, glide: 0.05, gain: 0.08 * k, a: 0.002, d: 0.06, bp: 900, q: 2.4 });
+    },
+
+    // a soft snowball landing in snow: low, round, no click
+    snowThud(t, { v = 0.6 } = {}) {
+      const k = clamp(num(v, 0.6), 0.1, 1);
+      K.tone(D, t, { freq: 105, to: 48, glide: 0.1, gain: 0.1 + 0.18 * k, a: 0.005, d: 0.13 + 0.06 * k });
+      K.noise(D, t, { ft: 'lowpass', f: 900 + 700 * k, fTo: 220, q: 0.5, gain: 0.1 + 0.14 * k, a: 0.006, d: 0.16 + 0.08 * k });
+    },
   };
 
   return fx;
@@ -258,5 +280,5 @@ export const SFX_NAMES = [
   'jump', 'land', 'landPerfect', 'crash', 'pickup', 'gift', 'trickTick', 'comboUp', 'trickLanded',
   'trickFail', 'nearMiss', 'boost', 'ring', 'doorBell', 'doorOpen', 'deliver', 'questDone', 'questItem',
   'checkpoint', 'countdown', 'go', 'uiClick', 'uiHover', 'uiBack', 'firework', 'win', 'lose',
-  'midnightBells', 'puppyBark', 'snowPoof',
+  'midnightBells', 'puppyBark', 'snowPoof', 'woodKnock', 'snowThud',
 ];

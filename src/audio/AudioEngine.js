@@ -16,7 +16,7 @@ import { MusicPlayer } from './sequencer.js';
 import { TRACKS, TRACK_LIST } from './tracks/index.js';
 import { RideSound } from './ride.js';
 import { Ambience } from './ambience.js';
-import { makeSfx, MIN_GAP, SFX_NAMES } from './sfx.js';
+import { makeSfx, MIN_GAP, JITTER, SFX_NAMES } from './sfx.js';
 import { babble } from './voice.js';
 
 const DUCK = 0.355; // -9 dB
@@ -260,6 +260,8 @@ export class AudioEngine {
     const gap = MIN_GAP[name];
     if (gap && now - (this._last[name] ?? -1) < gap) return;
     this._last[name] = now;
+    const jit = JITTER[name];
+    if (jit) this.kit.pitch = 1 + (Math.random() * 2 - 1) * jit;
     try {
       fn(now + 0.005, opts && typeof opts === 'object' ? opts : {});
     } catch (e) {
@@ -268,6 +270,8 @@ export class AudioEngine {
         this._warned.add('err:' + name);
         console.error(`[audio] sfx "${name}" failed`, e);
       }
+    } finally {
+      this.kit.pitch = 1; // music and other effects never inherit the jitter
     }
   }
 

@@ -58,6 +58,8 @@ const _qt = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 const _x = new THREE.Vector3(1, 0, 0);
 
+/** 0 -> 1 with a little overshoot past 1 before settling (squash -> stretch -> rest) */
+const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1, u = x - 1; return 1 + c3 * u * u * u + c1 * u * u; };
 const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const distToMult = (a, m) => { const k = Math.round(a / m); return Math.abs(a - k * m); };
 
@@ -107,7 +109,13 @@ export class Player {
     this.skidSide = 1;
     this.deflectT = 0;
     this.carve = 0;
+    // squash & stretch (visual only): amplitude, time, duration; pop-up hop after a crash
+    this.ssA = 0; this.ssT = 1; this.ssDur = 0.2;
+    this.hopT = -1;
   }
+
+  /** squash (a < 0) or stretch (a > 0) of the rider's root that springs back over dur s */
+  _squash(a, dur) { this.ssA = a; this.ssT = 0; this.ssDur = dur; }
 
   get s() { return -this.pos.z; }
   get speed() { return this.vel.length(); }
@@ -127,6 +135,8 @@ export class Player {
     this.charge = 0; this.charging = false;
     this.events.push({ type: 'crash', reason });
     this.lastCrashReason = reason;
+    this._squash(-0.42, 0.42); // splat
+    this.hopT = -1;
     return true;
   }
 
@@ -208,6 +218,8 @@ export class Player {
         const sp2 = Math.max(6, this.speed);
         this.vel.set(Math.sin(this.yaw) * sp2, 0, -Math.cos(this.yaw) * sp2);
         this.events.push({ type: 'recover' });
+        this._squash(0.3, 0.3); // ...and he pops back up
+        this.hopT = 0;
       }
       return;
     }
@@ -376,6 +388,7 @@ export class Player {
     this.jumpLock = true; // no second pop until the button is let go
     this.events.push({ type: 'jump', pop: onRamp, charge: c });
     this._takeoff(true, onRamp, this.rampY);
+    this._squash(0.16 + 0.14 * c, 0.4); // stretch out of the pop
   }
 
   _takeoff(jumped, pop = false, rampY = 0) {
@@ -391,6 +404,7 @@ export class Player {
       halfSpins: 0, flips: 0, flipDir: 0, jumped, pop, ramp: rampY, peak: this.pos.y, ticks: 0,
     };
     if (!jumped) this.events.push({ type: 'takeoff' });
+    if (rampY > 0.3) this._squash(0.12, 0.36); // rolled off a kicker lip (terrain bumps stay calm)
   }
 
   _air(dt, input) {
@@ -411,6 +425,7 @@ export class Player {
         this.charge = 0; this.charging = false; this.jumpLock = true;
         this._eJump = this._eRel = this._eNow = false;
         this.events.push({ type: 'jump', pop: true, charge: c });
+        this._squash(0.2 + 0.1 * c, 0.38);
       }
     }
     this.vel.y -= G_AIR * dt;
@@ -493,6 +508,8 @@ export class Player {
     // landing fakie: keep moving forward, the model spins round
     this.visSpin = wrapPi(T.spin);
     this.visPitch = 0;
+    const hard = clamp(impact / 14, 0, 1), air = clamp(this.airT / 0.3, 0, 1);
+    if (air > 0.2) this._squash(-(0.16 + 0.3 * hard) * air, 0.17 + 0.08 * hard); // squash by the impact, spring back
     const sp = this.speed;
     if (clean) {
       // stomped it: a push out of the landing and a quick squash
@@ -558,6 +575,24 @@ export class Player {
       wave: !!this.waving,
       crashed: this.state === 'crash',
     });
+    // squash & stretch on the root group (the bones keep their pose): volume kept, easeOutBack back to rest
+    this.ssT += dt;
+    // (a stretch holds through the launch: time runs squared, so it lets go late and snaps back)
+    const x = this.ssT / this.ssDur;
+    let a = x < 1 ? this.ssA * (1 - easeOutBack(this.ssA > 0 ? x * x : x)) : 0;
+    if (ground && this.charging) a -= 0.1 * this.charge; // wind-up before the pop
+    const wob = this.wobbleT > 0 ? Math.sin(this.wobbleT * 34) * this.wobbleT * 0.22 : 0; // sloppy landing, knocks
+    const sy = 1 + a, sxz = 1 / Math.sqrt(Math.max(0.4, sy));
+    g.scale.set(sxz * (1 + wob), sy, sxz * (1 - wob));
+    // comic crash: he bounces where he fell, then hops back onto his skis
+    if (this.state === 'crash') {
+      const k = 1 - Math.max(0, this.crashT) / 1.25;
+      g.position.y += Math.abs(Math.sin(k * Math.PI * 2.5)) * 0.7 * (1 - k) * (1 - k);
+    } else if (this.hopT >= 0) {
+      this.hopT += dt;
+      const k = this.hopT / 0.34;
+      if (k >= 1) this.hopT = -1; else g.position.y += Math.sin(k * Math.PI) * 0.4;
+    }
     // blink while invulnerable
     g.visible = !(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 === 1);
   }

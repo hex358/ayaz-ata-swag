@@ -1,6 +1,16 @@
 // Particles: falling snow, ski spray, poofs, sparkles, confetti, fireworks.
 import * as THREE from 'three';
-import { PAL } from './palette.js';
+import { PAL, mat } from './palette.js';
+
+// little snowballs thrown by the skis (shared by every run: built once)
+const BALLS = 40;
+let BALL_GEO = null;
+const _bm = new THREE.Matrix4();
+const _bp = new THREE.Vector3();
+const _bs = new THREE.Vector3();
+const _bq = new THREE.Quaternion();
+const _bax = new THREE.Vector3();
+const _bn = new THREE.Vector3();
 
 const VERT = /* glsl */`
   attribute float size; attribute vec3 color; attribute float alpha;
@@ -240,6 +250,7 @@ export class FX {
     this.snow.update(dt, pxScale);
     this.glow.update(dt, pxScale);
     this.snowfall.update(dt, camera, pxScale);
+    if (this.balls) this._balls(dt);
   }
 
   /** Power slide / hockey stop: a fan of snow thrown ahead and out to the outside of the slide. */
@@ -259,12 +270,114 @@ export class FX {
     }
   }
 
-  clear() { this.snow.clear(); this.glow.clear(); this.fireworks.length = 0; }
+  clear() { this.snow.clear(); this.glow.clear(); this.fireworks.length = 0; if (this.balls) this.bn = 0; }
+
+  /** Chunky clods out of a carve or a powder turn: fewer, bigger, heavier than the spray. */
+  sprayChunks(pos, vel, speed01, carve, powder) {
+    const amt = Math.abs(carve) * speed01 + (powder ? 0.45 * speed01 : 0);
+    if (amt < 0.2) { this._chunkAcc = 0; return; }
+    this._chunkAcc = (this._chunkAcc || 0) + amt * 1.6;
+    let n = 0;
+    while (this._chunkAcc >= 1 && n < 3) {
+      this._chunkAcc -= 1; n++;
+      const out = -Math.sign(carve || 1) * (2 + Math.random() * 3.5);
+      this.snow.emit(
+        pos.x + (Math.random() - 0.5) * 0.5, pos.y + 0.12, pos.z + 0.4 + Math.random() * 0.4,
+        -vel.x * 0.12 + out, 2.2 + Math.random() * 3, -vel.z * 0.08 + (Math.random() - 0.3) * 1.5,
+        { size: 0.17 + Math.random() * 0.17, life: 0.4 + Math.random() * 0.3, g: 13, drag: 1.4, color: PAL.snow, alpha: 0.95 },
+      );
+    }
+  }
+
+  /**
+   * n little snowballs kicked out by the skis: they hop, roll down the slope and melt away.
+   * side: -1..1 throws them to that side of the travel direction. Needs this.track (set by the game).
+   */
+  snowballs(pos, vel, n = 1, side = 0) {
+    if (!this.track) return;
+    if (!this.balls) {
+      if (!BALL_GEO) BALL_GEO = new THREE.IcosahedronGeometry(1, 0);
+      this.balls = new THREE.InstancedMesh(BALL_GEO, mat(PAL.snow), BALLS);
+      this.balls.count = 0;
+      this.balls.frustumCulled = false;
+      this.balls.castShadow = false; this.balls.receiveShadow = false;
+      this.balls.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.bp = new Float32Array(BALLS * 3); this.bv = new Float32Array(BALLS * 3);
+      this.br = new Float32Array(BALLS); this.bl = new Float32Array(BALLS); this.bmax = new Float32Array(BALLS);
+      this.bpl = new Float32Array(BALLS * 5); // ground plane: y0, dy/dx, dy/dz, x0, z0
+      this.bq = []; for (let i = 0; i < BALLS; i++) this.bq.push(new THREE.Quaternion());
+      this.bn = 0;
+      this.snow.points.parent.add(this.balls);
+    }
+    const sp = Math.hypot(vel.x, vel.z) || 1;
+    const px = -vel.z / sp, pz = vel.x / sp;
+    for (let k = 0; k < n; k++) {
+      const i = this.bn < BALLS ? this.bn++ : Math.floor(Math.random() * BALLS);
+      const sd = (side || (Math.random() - 0.5)) * (1.2 + Math.random() * 2.2);
+      this.bp[i * 3] = pos.x + px * sd * 0.2; this.bp[i * 3 + 1] = pos.y + 0.25; this.bp[i * 3 + 2] = pos.z + pz * sd * 0.2 + 0.3;
+      this.bv[i * 3] = vel.x * (0.45 + Math.random() * 0.2) + px * sd;
+      this.bv[i * 3 + 1] = 1.6 + Math.random() * 2.4;
+      this.bv[i * 3 + 2] = vel.z * (0.45 + Math.random() * 0.2) + pz * sd;
+      this.br[i] = 0.05 + Math.random() * 0.07;
+      this.bl[i] = this.bmax[i] = 2 + Math.random() * 1.6;
+      this.bpl[i * 5 + 3] = 1e9; // ground not read yet
+      this.bq[i].set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5, 1).normalize();
+    }
+  }
+
+  _balls(dt) {
+    const tr = this.track, P = this.bp, V = this.bv, L = this.bpl;
+    let n = this.bn;
+    for (let i = 0; i < n; i++) {
+      this.bl[i] -= dt;
+      if (this.bl[i] <= 0) {
+        n--;
+        for (let j = 0; j < 3; j++) { P[i * 3 + j] = P[n * 3 + j]; V[i * 3 + j] = V[n * 3 + j]; }
+        for (let j = 0; j < 5; j++) L[i * 5 + j] = L[n * 5 + j];
+        this.br[i] = this.br[n]; this.bl[i] = this.bl[n]; this.bmax[i] = this.bmax[n];
+        this.bq[i].copy(this.bq[n]);
+        i--;
+        continue;
+      }
+      const k = i * 3, r = this.br[i];
+      V[k + 1] -= 14 * dt;
+      P[k] += V[k] * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += V[k + 2] * dt;
+      const l = i * 5;
+      if (Math.abs(P[k] - L[l + 3]) + Math.abs(P[k + 2] - L[l + 4]) > 1.2) {
+        tr.normal(P[k], -P[k + 2], _bn);
+        L[l] = tr.ground(P[k], -P[k + 2]); L[l + 1] = -_bn.x / _bn.y; L[l + 2] = -_bn.z / _bn.y; L[l + 3] = P[k]; L[l + 4] = P[k + 2];
+      }
+      const gy = L[l] + L[l + 1] * (P[k] - L[l + 3]) + L[l + 2] * (P[k + 2] - L[l + 4]) + r;
+      if (P[k + 1] <= gy) {
+        P[k + 1] = gy;
+        if (V[k + 1] < -1.2) V[k + 1] *= -0.3; else V[k + 1] = 0;
+        // downhill pull (rolling ball: 5/7 g along the slope) against snow's grip
+        const gx = L[l + 1], gz = L[l + 2];
+        V[k] -= gx * 6 * dt; V[k + 2] -= gz * 6 * dt;
+        const f = Math.max(0, 1 - (1.6 + Math.hypot(V[k], V[k + 2]) * 0.35) * dt);
+        V[k] *= f; V[k + 2] *= f;
+        const vs = Math.hypot(V[k], V[k + 2]);
+        if (vs > 0.05) {
+          _bax.set(V[k + 2] / vs, 0, -V[k] / vs);
+          _bq.setFromAxisAngle(_bax, (vs / r) * dt);
+          this.bq[i].premultiply(_bq);
+        }
+      }
+      const life = this.bl[i] / this.bmax[i];
+      const sc = r * Math.min(1, life * 4);
+      _bm.compose(_bp.set(P[k], P[k + 1], P[k + 2]), this.bq[i], _bs.set(sc, sc * 0.9, sc));
+      this.balls.setMatrixAt(i, _bm);
+    }
+    this.bn = n;
+    this.balls.count = n;
+    this.balls.instanceMatrix.needsUpdate = true;
+  }
 
   dispose() {
     for (const pts of [this.snow.points, this.glow.points, this.snowfall.points]) {
       if (pts.parent) pts.parent.remove(pts);
       pts.geometry.dispose(); pts.material.dispose();
     }
+    if (this.balls) { if (this.balls.parent) this.balls.parent.remove(this.balls); this.balls.dispose(); this.balls = null; }
   }
 }
