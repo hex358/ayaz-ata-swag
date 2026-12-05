@@ -48,9 +48,13 @@ export class Level {
     this.genUpTo = -1;
     this.finishS = mode === 'story' ? map.length : undefined;
     this.fixed = [];
+    this.reserved = []; // [s0, s1] stretches kept free of random features (side quests)
     if (mode === 'story') this._story();
     this._mapItems();
   }
+
+  /** keep [s0, s1] free of random features; call before the segments there are generated */
+  reserve(s0, s1) { this.reserved.push([s0, s1]); }
 
   _text(key) { return tr8(key); }
 
@@ -241,7 +245,7 @@ export class Level {
     const add = (o) => {
       if (o.solid && houseNear(o.s)) return false;
       if (o.u !== undefined && t.forks.length && t.onIsland(o.u, o.s, o.type === 'tangerine' ? 1.5 : 3)) return false;
-      if (o.type !== 'tangerine' && inRanges(this.map.noFeature, o.s, 6)) return false;
+      if (o.type !== 'tangerine' && (inRanges(this.map.noFeature, o.s, 6) || inRanges(this.reserved, o.s, 6))) return false;
       items.push(o);
       return true;
     };
