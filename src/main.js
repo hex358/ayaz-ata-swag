@@ -1,5 +1,6 @@
 import '@fontsource-variable/unbounded';
 import '@fontsource-variable/nunito';
+import '@fontsource-variable/shantell-sans';
 import './style.css';
 import { Pipeline } from './render/Pipeline.js';
 import { AudioEngine } from './audio/AudioEngine.js';
@@ -8,13 +9,24 @@ import { UI } from './ui/UI.js';
 import { Interior } from './game/Interior.js';
 import { Game, MODES } from './game/Game.js';
 import { getMap, MAPS } from './world/maps.js';
-import { t, setLang, setTouchMode, onLang } from './ui/i18n.js';
+import { t, lines, setLang, setTouchMode, onLang } from './ui/i18n.js';
 import { preloadCharacters } from './world/characters.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
 if (params.get('lang')) setLang(params.get('lang'));
 const BENCH_LOW = params.get('bench') === 'low';
+
+// storytelling loader: a new little line every 1.4 s until the game takes the screen
+const bootLine = document.getElementById('boot-line');
+let bootTimer = 0;
+if (bootLine) {
+  const L = lines('boot');
+  let i = 0;
+  const next = () => { bootLine.textContent = L[i++ % L.length]; bootLine.classList.remove('in'); void bootLine.offsetWidth; bootLine.classList.add('in'); };
+  next();
+  bootTimer = setInterval(next, 1400);
+}
 
 class App {
   constructor() {
@@ -384,8 +396,9 @@ class App {
 window.addEventListener('DOMContentLoaded', async () => {
   // sign boards are drawn on canvases: make sure the font is there first (max 1.5 s);
   // the realistic people load meanwhile (max 8 s, otherwise the built-in characters are used)
-  const fonts = Promise.race([Promise.all([document.fonts.load('800 40px "Nunito Variable"'), document.fonts.load('800 40px "Unbounded Variable"')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+  const fonts = Promise.race([Promise.all([document.fonts.load('800 40px "Nunito Variable"'), document.fonts.load('800 40px "Unbounded Variable"'), document.fonts.load('800 40px "Shantell Sans Variable"', 'Аяз Ата әғқңөұүһі')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
   try { await Promise.all([fonts, preloadCharacters(6000)]); } catch {}
+  clearInterval(bootTimer);
   try { new App(); }
   catch (err) {
     console.error(err);

@@ -46,11 +46,12 @@ export class Game {
     this.level = new Level(this.track, mode, this.map);
 
     const scene = (this.scene = new THREE.Scene());
-    this.fog = new THREE.FogExp2(0x9a93a6, 0.0042);
+    // toy-diorama light: a close violet->amber haze, violet shade + amber bounce, a low golden key
+    this.fog = new THREE.FogExp2(PAL.fog, 0.0055);
     scene.fog = this.fog;
-    this.hemi = new THREE.HemisphereLight(0xa9bcdf, 0x6b5a4a, 1.1);
+    this.hemi = new THREE.HemisphereLight(PAL.shadeSky, PAL.shadeGround, 1.0);
     scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffcf9a, 1.7);
+    this.sun = new THREE.DirectionalLight(PAL.keyGold, 2.7);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -58,7 +59,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.radius = 3;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.14; // the sky's image light only tints; the toon ramp does the shading
     scene.add(this.sun, this.sun.target);
     this.sky = new Sky(scene, this.map);
     this.world = new World(scene, this.track, this.level, { t, map: this.map });
@@ -139,7 +140,7 @@ export class Game {
     S.setNight(k);
     if (this.day) S.setDay(1);
     this.fog.color.copy(S.fogColor);
-    this.fog.density = this.day ? 0.0024 : 0.0034 + k * 0.0012;
+    this.fog.density = this.day ? 0.0036 : 0.0052 + k * 0.0012;
     this.hemi.color.copy(S.skyLight); this.hemi.groundColor.copy(S.groundLight); this.hemi.intensity = S.hemiIntensity;
     this.sun.color.copy(S.lightColor); this.sun.intensity = S.lightIntensity;
   }

@@ -63,7 +63,7 @@ npm run verify     # сборка + headless smoke-тест + скриншоты
 - Код, 3D-модели мира (процедурные, в коде), музыка и звуки (процедурные) — наши.
 - Люди (Аяз Ата, апа, Ержан, девочка, шахтёр, Ақшақар, лыжник) — Microsoft Rocketbox Avatar Library, лицензия MIT, https://github.com/microsoft/Microsoft-Rocketbox (аватары Male_Adult_03, Female_Adult_06, Male_Child_01, Female_Child_01, Construction_Male_02, Female_Adult_11, Male_Adult_17). Текстуры уменьшены до 1024 px, одежда перекрашена в цвета игры; костюмы (шапан, борода, шапка с үкі, мешок, шарфы, лыжи) и все позы — наши, в коде (`src/world/Humans.js`). Текст лицензии — `public/models/LICENSE-Rocketbox.txt`. Без сети игра берёт прежних процедурных персонажей.
 - Мелодии «Jingle Bells» (J. Pierpont, 1857) и «Щедрик» (М. Леонтович, 1916) — общественное достояние; аранжировки наши.
-- Шрифты Unbounded и Nunito — SIL Open Font License 1.1, пакеты `@fontsource-variable/*`.
+- Шрифты Shantell Sans (рукописный: заголовок, счёт, трюки; Shantell Martin & Arrow Type), Unbounded и Nunito — SIL Open Font License 1.1, пакеты `@fontsource-variable/*`.
 - Three.js — MIT.
 - Факты о Шымбулаке, Медеу и Караганде — `docs/RESEARCH.md` со ссылками.
 

@@ -4,16 +4,20 @@ import * as M from '../world/models.js';
 import { createAyazAta, createNPC } from '../world/characters.js';
 import { Particles } from '../world/FX.js';
 import { PAL } from '../world/palette.js';
+import { Halos } from '../world/Halos.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export class Interior {
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x120c0a);
+    this.scene.background = new THREE.Color(PAL.uiBrown).multiplyScalar(0.3);
+    // a close-up dollhouse: gentle tilt-shift, sharp band on the faces
+    this.scene.userData.look = { tilt: 0.2, focus: 0.55, vignette: 0.42 };
     this.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 200);
-    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a2418, 0.85));
-    const key = new THREE.DirectionalLight(0xffd7a8, 0.9); key.position.set(3, 6, 5); this.scene.add(key);
-    this.scene.environmentIntensity = 0.5;
+    // lamp-warm key, plum shade: the toon ramp in palette.js bands them
+    this.scene.add(new THREE.HemisphereLight(PAL.shadeGround, PAL.shadeSkyNight, 0.55));
+    const key = new THREE.DirectionalLight(PAL.keyGold, 1.0); key.position.set(3, 6, 5); this.scene.add(key);
+    this.scene.environmentIntensity = 0.2;
     this.rooms = {};
     this.guest = createAyazAta();
     this.scene.add(this.guest.group);
@@ -32,6 +36,10 @@ export class Interior {
       r.group.traverse((o) => { if (o.isPointLight && o.position.y > 1.8) { o.intensity *= 0.3; o.decay = 2; } });
       this.rooms[kind] = r;
       this.scene.add(r.group);
+      // soft halos round the lamp, candles, garland and window
+      r.halos = new Halos(r.group, { strength: 0.22, fade: 0, scale: 0.35 });
+      r.halos.add('room', [r.group]);
+      r.halos.sync();
     }
     for (const k in this.rooms) this.rooms[k].group.visible = k === kind;
     return this.rooms[kind];

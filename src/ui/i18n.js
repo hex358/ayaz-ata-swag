@@ -174,6 +174,12 @@ const S = {
 
 // Dialogue inside the houses: arrays of lines
 const D = {
+  // the loader tells a little story while the people and fonts arrive
+  boot: {
+    ru: ['Аяз Ата собирает мешок…', 'Зажигаем гирлянды на ёлках…', 'Ақшақар заваривает чай…', 'Бублик ищет варежку…', 'Ратрак разглаживает склон…', 'Раскладываем мандарины по карманам…'],
+    kk: ['Аяз Ата қапшығын жинап жатыр…', 'Шыршаларға гирлянда іліп жатырмыз…', 'Ақшақар шай демдеп жатыр…', 'Бублик қолғабын іздеп жүр…', 'Ратрак беткейді тегістеп жатыр…', 'Мандариндерді қалтаға салып жатырмыз…'],
+    en: ['Ayaz Ata is packing his sack…', 'Hanging lights on the spruces…', 'Akshakar is brewing tea…', 'Bublik is looking for a mitten…', 'The groomer is smoothing the slope…', 'Filling pockets with tangerines…'],
+  },
   apa: {
     ru: ['Аяз Ата, қош келдің! Внуки уже спят — положу подарок под ёлку.', 'Возьми баурсаки в дорогу, ещё тёплые!'],
     kk: ['Аяз Ата, қош келдің! Немерелер ұйықтап қалды — сыйлықты шыршаның түбіне қоямын.', 'Жолға бауырсақ ал, әлі жылы!'],

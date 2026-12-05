@@ -7,6 +7,39 @@ import { mulberry32 } from './Track.js';
 
 const H = 10; // authored height; instances scale to the wanted height
 
+// ---------------------------------------------------------------- wind
+/** shared wind clock (World.update advances it); every tree material sways with it */
+export const WIND = { value: 0 };
+/** Trees sway gently: a sine keyed to the tree's world position, growing with height (instanced meshes too). */
+export function windy(m, height = H) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = WIND;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        vec3 wo = vec3(modelMatrix[3][0], modelMatrix[3][1], modelMatrix[3][2]);
+        #ifdef USE_INSTANCING
+          wo += mat3(modelMatrix) * vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        #endif
+        float k = max(position.y - ${(height * 0.1).toFixed(2)}, 0.0) / ${(height * 0.9).toFixed(2)}; k *= k;
+        float ph = uWind * 1.25 + wo.x * 0.11 + wo.z * 0.07;
+        float sw = sin(ph) * 0.7 + sin(ph * 2.3 + 1.3) * 0.3;
+        transformed.x += sw * k * ${(height * 0.026).toFixed(3)};
+        transformed.z += cos(ph * 0.8 + 0.5) * k * ${(height * 0.012).toFixed(3)};
+      }`);
+  };
+  m.customProgramCacheKey = () => 'wind' + height;
+  return m;
+}
+const windClones = new Map();
+/** a swaying copy of a shared material (the far forest borrows palette materials used elsewhere) */
+export function windClone(m, height = H) {
+  const key = m.uuid + height;
+  if (!windClones.has(key)) windClones.set(key, windy(m.clone(), height));
+  return windClones.get(key);
+}
+
 function tierGeometry(rnd, yTop, drop, radius, segs, colTop, colRim) {
   // a star-shaped skirt: centre top -> mid ring -> jagged drooping rim
   const pos = [], col = [], idx = [];
@@ -94,9 +127,9 @@ let shared = null;
 function materials() {
   if (shared) return shared;
   shared = {
-    needles: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, flatShading: true }),
-    snow: new THREE.MeshStandardMaterial({ color: PAL.snow, roughness: 0.95, metalness: 0, flatShading: true }),
-    trunk: new THREE.MeshStandardMaterial({ color: PAL.trunk, roughness: 0.95, metalness: 0 }),
+    needles: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, flatShading: true })),
+    snow: windy(new THREE.MeshStandardMaterial({ color: PAL.snow, roughness: 0.95, metalness: 0, flatShading: true })),
+    trunk: windy(new THREE.MeshStandardMaterial({ color: PAL.trunk, roughness: 0.95, metalness: 0 })),
   };
   return shared;
 }
@@ -180,10 +213,10 @@ let shared2 = null;
 function mats2() {
   if (shared2) return shared2;
   shared2 = {
-    crown: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }),
-    wisp: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false }),
-    snow: new THREE.MeshStandardMaterial({ color: PAL.snow, roughness: 0.95, metalness: 0, flatShading: true }),
-    bark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
+    crown: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true })),
+    wisp: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false })),
+    snow: windy(new THREE.MeshStandardMaterial({ color: PAL.snow, roughness: 0.95, metalness: 0, flatShading: true })),
+    bark: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 })),
   };
   return shared2;
 }

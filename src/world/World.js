@@ -7,7 +7,8 @@ import { createNPC } from './characters.js';
 import { SEG } from './Level.js';
 import { mulberry32, clamp, smooth, vnoise } from './Track.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { spruceParts, createRealSpruce, SPRUCE_H, treeParts, createTree } from './Trees.js';
+import { spruceParts, createRealSpruce, SPRUCE_H, treeParts, createTree, WIND, windClone } from './Trees.js';
+import { Halos } from './Halos.js';
 import { MAPS, zoneAt } from './maps.js';
 
 const CHUNK = 60;
@@ -153,16 +154,19 @@ function makeMarmot() {
   return g;
 }
 
-/** Snow: PBR with procedural micro-relief, groomed corduroy on the piste and glints that catch the light. */
+/** Snow: creamy toon-shaded blanket with a whisper of micro-relief, groomed corduroy on the piste and glints. */
 function makeSnowMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  m.defines = { TOON_NO_RIM: '' }; // grazing terrain would light up as one big rim
+  const glint = new THREE.Color(PAL.ribbon);
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGlint = { value: glint };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSnowW; varying vec2 vSnowUV;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowW = (modelMatrix * vec4(transformed, 1.0)).xyz; vSnowUV = uv;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vSnowW; varying vec2 vSnowUV;
+        varying vec3 vSnowW; varying vec2 vSnowUV; uniform vec3 uGlint;
         float sh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1, 0)), f.x), mix(sh2(i + vec2(0, 1)), sh2(i + vec2(1, 1)), f.x), f.y); }
@@ -170,9 +174,10 @@ function makeSnowMaterial() {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec2 wp = vSnowW.xz;
-          vec2 g = sgrad(wp * 0.55) * 0.22 + sgrad(wp * 2.3) * 0.07 + sgrad(wp * 9.0) * 0.025;
+          // soft drifts only: fine grain would break the toon bands into speckle
+          vec2 g = sgrad(wp * 0.35) * 0.12 + sgrad(wp * 1.6) * 0.035;
           // groomed corduroy on the piste: fine ridges along the run
-          float cord = sin(vSnowUV.x * 10.5) * 0.06 * vSnowUV.y;
+          float cord = sin(vSnowUV.x * 10.5) * 0.035 * vSnowUV.y;
           vec3 pw = vec3(g.x + cord, 0.0, g.y);
           normal = normalize(normal + (viewMatrix * vec4(pw, 0.0)).xyz);
         }`)
@@ -183,7 +188,7 @@ function makeSnowMaterial() {
           float r = sh2(cell + floor(cameraPosition.xz * 0.8));
           float dcam = length(cameraPosition - vSnowW);
           float gl = step(0.9972, r) * smoothstep(34.0, 6.0, dcam) * smoothstep(2.0, 5.0, dcam);
-          totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * gl * 1.4;
+          totalEmissiveRadiance += uGlint * gl * 1.4;
         }`);
   };
   return m;
@@ -218,7 +223,7 @@ export class World {
         return im;
       }));
       this.farSets.push((this.treeKind === 'spruce' ? M.spruceInstanceParts(v) : treeParts(this.treeKind, v)).map(({ geometry, material }) => {
-        const im = new THREE.InstancedMesh(geometry, material, TREE_CAP);
+        const im = new THREE.InstancedMesh(geometry, this.treeKind === 'spruce' ? windClone(material, 8) : material, TREE_CAP);
         im.count = 0; im.castShadow = false; im.frustumCulled = false;
         this.root.add(im);
         return im;
@@ -228,6 +233,8 @@ export class World {
     const rockParts = M.rockInstanceParts();
     this.rockSet = rockParts.map(({ geometry, material }) => { const im = new THREE.InstancedMesh(geometry, material, 600); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.root.add(im); return im; });
 
+    // soft warm halos on everything that glows (one draw call, follows the streamed segments)
+    this.halos = new Halos(this.root);
     // two warm point lights that hop to the nearest houses/lanterns
     this.lights = [0, 1].map(() => { const l = new THREE.PointLight(PAL.windowGlow, 0, 26, 1.6); this.root.add(l); return l; });
 
@@ -1294,6 +1301,14 @@ export class World {
       }
     }
     if (changed) this._rebuildForestInstances();
+    WIND.value = this.time;
+    // halos: collect glowing meshes of newly streamed segments, drop the ones left behind
+    if (segA !== this._haloA || segB !== this._haloB) {
+      this._haloA = segA; this._haloB = segB;
+      for (const [i, list] of this.segs) if (!this.halos.has(i)) this.halos.add(i, list.map((e) => e.obj));
+      for (const i of this.halos.groups.keys()) if (!this.segs.has(i)) this.halos.remove(i);
+    }
+    this.halos.sync();
 
     // animate entities
     const t = this.time;
@@ -1390,7 +1405,7 @@ export class World {
     for (const g of [this.poolGeo, this.beamGeo, this.postGeo, ...(this.ownGeos || [])]) g.dispose();
     this.poolMat.map.dispose(); this.poolMat.dispose();
     this.beamMat.map.dispose(); this.beamMat.dispose(); this.questBeamMat.dispose();
-    this.terrainMat.dispose(); this.cableMat.dispose();
+    this.terrainMat.dispose(); this.cableMat.dispose(); this.halos.dispose();
     for (const l of this.lights) l.dispose();
     // (re-rendering a disposed geometry simply re-uploads it, so shared model geometry stays safe)
     if (this.garlands) for (const gl of this.garlands.values()) gl.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
