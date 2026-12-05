@@ -68,6 +68,15 @@ export const PAL = {
   akshakar: 0x8fd3ea,
   silver: 0xdfe8f0,
 
+  // toy faces (Toys.js) and Bublik the puppy
+  toyEye: 0x2a1c18,      // glossy dot eyes, warm near-black
+  toyMouth: 0x8c3a33,
+  tongue: 0xf2877f,
+  blush: 0xf59a8c,
+  pup: 0xe3a062,         // ginger coat
+  pupCream: 0xfff2df,
+  pupEar: 0xb9743f,
+
   // gifts & pickups
   giftRed: 0xd6453d,
   giftGreen: 0x3f8f5a,

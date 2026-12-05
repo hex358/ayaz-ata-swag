@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, mat, glow } from './palette.js';
+import { createPuppy as createToyPuppy, toyPuppyOn } from './Toys.js';
 
 const TAU = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
@@ -787,8 +788,16 @@ export function createNPC(kind = 'skier') {
 
 // ===========================================================================
 // Puppy: small fluffy ginger-and-white, wagging tail. Faces -Z.
+// With the toy people on (characters.js), Bublik is the toy puppy from Toys.js.
 // ===========================================================================
 export function createPuppy() {
+  if (toyPuppyOn()) {
+    try { return createToyPuppy(); } catch (err) { console.warn('Toys: puppy', err); }
+  }
+  return proceduralPuppy();
+}
+
+function proceduralPuppy() {
   const group = new THREE.Group();
   group.name = 'Puppy';
   const rig = grp(group);
