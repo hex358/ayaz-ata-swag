@@ -15,6 +15,8 @@ const params = new URLSearchParams(location.search);
 if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
 if (params.get('lang')) setLang(params.get('lang'));
 const BENCH_LOW = params.get('bench') === 'low';
+// debug=house: the bot lets the host talk at a normal pace, so the room can be looked at
+const LINGER = (params.get('debug') || '').includes('house');
 
 class App {
   constructor() {
@@ -133,7 +135,7 @@ class App {
     const dbg = params.get('debug') || '';
     if (dbg.includes('finish') && this.mode === 'story') { this.game.player.reset(this.game.finishS - 220, 18); this.game.camRig.snap(this.game.player); }
     if (dbg === 'short') this.game.timeLeft = Math.min(this.game.timeLeft, 8);
-    if (dbg.includes('house') && this.mode === 'story') { this.game.player.reset(560, 18); this.game.camRig.snap(this.game.player); }
+    if (dbg.includes('house') && this.mode === 'story') { const h0 = this.game.level.houses[0]; const back = h0 && this.game.track.halfWidthBase(h0.s) > 30 ? 90 : 65; this.game.player.reset(h0 ? Math.max(40, h0.s - back) : 560, 18); this.game.camRig.snap(this.game.player); }
     if (params.get('at')) { this.game.player.reset(+params.get('at'), 16); this.game.camRig.snap(this.game.player); }
     if (dbg.includes('puppy')) { this.game.items.puppy = true; if (this.game.rig.parts.puppyInBag) this.game.rig.parts.puppyInBag.visible = true; }
     if (dbg.includes('night')) { this.game.cfg = { ...this.game.cfg, night0: 0.85, night1: 0.9 }; }
@@ -216,7 +218,7 @@ class App {
       await this.ui.fade(1, 300);
       this.ui.show('hud', false);
       this.interior.ensureEnv(this.pipeline.renderer);
-      this.interior.begin(house);
+      this.interior.begin(house, { map: this.mapId });
       this.pipeline.setView(this.interior.scene, this.interior.camera);
       this.audio.setAmbience('interior');
       this.audio.duck(true);
@@ -376,7 +378,7 @@ class App {
         while (t < 2.5) { t += 0.04; x += P.vel.x * 0.04; z += P.vel.z * 0.04; vy -= 22 * 0.04; y += vy * 0.04; if (y <= tr.ground(x, -z)) break; }
         spin = t > 0.55 ? 1 : 0;
       }
-      return { steer: air ? spin : steer, tuck: !air && !jumpHeld, brake: false, flip: 0, jump: false, jumpHeld, jumpRelease, jumpNow: false, grab: air, pause: false, confirm: true };
+      return { steer: air ? spin : steer, tuck: !air && !jumpHeld, brake: false, flip: 0, jump: false, jumpHeld, jumpRelease, jumpNow: false, grab: air, pause: false, confirm: !(LINGER && this.state === 'interior') };
     };
   }
 }

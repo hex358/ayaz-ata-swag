@@ -4,6 +4,8 @@ import * as M from '../world/models.js';
 import { createAyazAta, createNPC } from '../world/characters.js';
 import { Particles } from '../world/FX.js';
 import { PAL } from '../world/palette.js';
+import { getMap } from '../world/maps.js';
+import { t } from '../ui/i18n.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export class Interior {
@@ -48,10 +50,12 @@ export class Interior {
     pm.dispose();
   }
 
-  begin(house, { extraNPC = null } = {}) {
-    const kind = house.kind === 'yurt' ? 'yurt' : 'chalet';
+  begin(house, { extraNPC = null, map = 'shymbulak' } = {}) {
+    // yurts keep their own room; other houses take the map's room (chalet / Burabay log cabin / Karaganda flat)
+    const kind = house.kind === 'yurt' ? 'yurt' : getMap(map).interior || 'chalet';
     const room = this._room(kind);
     this.room = room;
+    if (room.setText) room.setText(t('tv_greeting'));
     const A = room.anchors;
     if (this.npc) this.scene.remove(this.npc.group);
     this.npc = createNPC(house.npc);
