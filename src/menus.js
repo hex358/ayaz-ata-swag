@@ -211,7 +211,6 @@ export function setupMenus(g) {
       else if (b) lines.push(el('span', '', t('bnd_' + b.id)), ...(has(b) ? [] : [el('span', '', t('shop_note'))]));
       else lines.push(el('span', '', t('bd_' + BOARDS[bi].id) + (owned() ? '' : ' ' + t('buy') + ': Enter.')));
     } else lines.push(el('span', '', t(title.sel === 2 ? 'hd_' + D.hero : title.sel === 3 ? 'trd_' + g.seedKind : 'd_' + D.mode)));
-    seedLine('t-seed', $('t-sub'));
     $('t-desc').replaceChildren(...lines);
     const rec = $('t-records');
     rec.hidden = !showRec || tab !== 'ride';
