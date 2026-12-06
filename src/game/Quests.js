@@ -39,7 +39,7 @@ const STORY = {
         { s: 1180, u: m.edge(1180, 1, 5) },        // far rim of the Talgar bowl
         m.besideIsland(2180, 1, 2.2),               // tucked against the «Труба» island
         { s: 3900, u: m.edge(3900, -1, 2.5) },     // edge of the gondola road
-        m.overKicker(K, 1.0),                       // high over the kids' kicker
+        m.overKicker(K, 0.5),                       // high over the kids' kicker
       ] },
       { kind: 'photo', giver: { s: 705, u: 16 }, views: [[850, -24], [1060, 22], [1275, -20]] },
       { kind: 'lanterns', hookS: 1700, items: m.zigzag(1850, 130, 8) },
@@ -53,7 +53,7 @@ const STORY = {
     return [
       { kind: 'hunt', variant: 'stones', hookS: 2880, gateS: 4060, kickers: [K], items: [
         { s: 3010, u: m.edge(3010, -1, 2.5) },
-        m.overKicker(K, 0.6),
+        m.overKicker(K, 0.3),
         { s: 3880, u: m.edge(3880, 1, 2.5) },
       ] },
       { kind: 'photo', giver: { s: 590, u: m.edge(590, 1, 5) }, views: [[705, m.edge(705, -1, 4)], [860, m.edge(860, 1, 4)], [1025, m.edge(1025, -1, 4)]] },
@@ -213,7 +213,7 @@ class Hunt extends Quest {
     o.rotation.y = -this.m.yaw(g.s);
     for (let i = 0; i < 9; i++) g.bulbs.push(P.bulb(o, -5.6 + i * 1.4, 6.52, 0.12));
     for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) g.bulbs.push(P.bulb(o, sx * 6, 1.3 + k * 0.95, 0.42));
-    g.halo = P.haloSprite(this.color, 11); g.halo.position.set(0, 4.4, -0.4); o.add(g.halo);
+    g.halo = P.haloSprite(this.color, 7); g.halo.position.set(0, 6.6, 0.2); o.add(g.halo);
     o.traverse((c) => { if (c.isMesh) c.castShadow = false; });
     this.m.root.add(o);
     g.obj = o;
@@ -246,7 +246,7 @@ class Hunt extends Quest {
       const dx = _v.x - P.pos.x, dy = _v.y - (P.pos.y + 1), dz = _v.z - P.pos.z;
       const d = Math.hypot(dx, dy, dz);
       if (P.state === 'crash') continue;
-      if (d < 3.2) {
+      if (d < (it.lift > 2 ? 4.2 : 3.2)) {
         it.pulled = true;
         const k = Math.min(1, dt * 10);
         if (pick === it.obj) pick.position.set(_v.x - dx * k, _v.y - dy * k, _v.z - dz * k);
@@ -267,7 +267,7 @@ class Hunt extends Quest {
         m.toast(t('q_gate_pass'), 'gold');
       } else if (!g.lit && !g.warned) { g.warned = true; m.toast(fill(t('q_gate_dark'), { n: this.n, N: this.N }), ''); }
     }
-    if (g && g.halo && g.lit) g.halo.material.opacity = 0.75 + Math.sin(tm * 3) * 0.25;
+    if (g && g.halo && g.lit) g.halo.scale.setScalar(7 + Math.sin(tm * 3) * 0.8);
   }
   _collect(it, pos) {
     const m = this.m;
@@ -311,7 +311,7 @@ class Lanterns extends Quest {
     for (const it of this.items) {
       const right = it.u > this.m.laneMid(it.s);
       const o = this.put(this.m.P.lantern(), it.s, it.u, 0, { yaw: (right ? Math.PI : 0) - this.m.yaw(it.s) });
-      o.userData.set(it.lit, this.state === 'done' ? 1.4 : 1);
+      o.userData.set(it.lit, this.state === 'done' ? 1.8 : 1);
       it.obj = o;
       const pool = this.m.world._lightPool(it.x, tr.terrainY(it.x, it.s), -it.s, 7, it.s);
       pool.visible = it.lit;
@@ -337,8 +337,9 @@ class Lanterns extends Quest {
     }
     if (this.blazeT > 0) {
       this.blazeT = Math.max(0, this.blazeT - dt);
-      const k = 1.4 + Math.sin(this.blazeT * 9) * 0.35 * this.blazeT;
-      for (const it of this.items) { if (it.obj) it.obj.userData.set(true, k); if (it.pool) it.pool.scale.setScalar(7 + 5 * Math.min(1, (1.8 - this.blazeT) * 2)); }
+      // all at once: the lamps flare up, then settle bright; the light pools grow
+      const k = 1.8 + Math.abs(Math.sin(this.blazeT * 7)) * 1.2 * (this.blazeT / 1.8);
+      for (const it of this.items) { if (it.obj) it.obj.userData.set(true, k); if (it.pool) it.pool.scale.setScalar(7 + 6 * Math.min(1, (1.8 - this.blazeT) * 2)); }
     }
   }
   _lamp(it, out) { return it.obj ? it.obj.localToWorld(out.set(0.44, 1.86, 0)) : out.set(it.x, this.m.tr.terrainY(it.x, it.s) + 1.9, -it.s); }
@@ -443,7 +444,7 @@ class Race extends Quest {
     this.icon = 'race';
     this.markerS = d.s0; this.markerU = d.u ?? 0;
     this.sMin = d.s0 - 20; this.sMax = d.s1 + 60;
-    this.r = { s: d.s0 + 7, u: this.markerU + d.side * 4.5, v: 0, x: 0, z: 0, moved: false };
+    this.r = { s: d.s0 + 6, u: this.markerU + d.side * 4.5, v: 0, x: 0, z: 0, moved: false };
     this.vRef = 18; this.cutSaid = false; this.hookS = d.s0 - 120;
   }
   build() {
@@ -462,7 +463,9 @@ class Race extends Quest {
   hook() { this.m.say('who_zhanar', t('q_race_hook'), 1.25, 'rival'); if (this.rival) { this.rival.happy = true; this.rival.happyT = 2.5; } }
   accept(P) {
     super.accept(P);
-    this.r.v = Math.max(9, P.speed * 0.7); this.vRef = Math.max(14, P.speed);
+    // she kicks off from a standstill a few metres ahead: visibly in front at the start
+    this.r.s = Math.max(this.r.s, P.s + 12);
+    this.r.v = Math.max(12, P.speed); this.vRef = Math.max(14, P.speed);
     this.r.moved = true;
     this.m.sfx('go');
     this.m.toast(t('q_race_start'), 'ice');
@@ -603,7 +606,7 @@ class Kids extends Quest {
     this.icon = 'kids';
     this.K = d.kicker;
     this.markerS = d.marker; this.markerU = d.kicker.u;
-    this.kidsU = d.kidsSide * (m.hw(d.kidsS) - 3.5);
+    this.kidsU = d.kidsSide * (m.hw(d.kidsS) - 6.5);
     this.sMin = d.marker - 20; this.sMax = d.kidsS + 40;
     this.hats = [];
   }
@@ -653,10 +656,11 @@ class Kids extends Quest {
       k.happy = true; k.happyT = 7;
       if (!this.root) continue;
       const o = m.P.hat(col);
+      o.scale.setScalar(1.8);
       k.group.getWorldPosition(_v);
       o.position.set(_v.x, _v.y + 1.35, _v.z);
       this.root.add(o);
-      this.hats.push({ o, v: new THREE.Vector3((Math.random() - 0.5) * 2.4, 7 + Math.random() * 1.5, (Math.random() - 0.5) * 2.4), spin: 6 + Math.random() * 6, rest: false });
+      this.hats.push({ o, v: new THREE.Vector3((Math.random() - 0.5) * 2.4, 8.5 + Math.random() * 1.5, (Math.random() - 0.5) * 2.4), spin: 6 + Math.random() * 6, rest: false });
     }
     if (this.boy) { this.boy.group.getWorldPosition(_v); m.fx.confetti(_v.setY(_v.y + 2), 70); }
     m.say('who_kids', t('q_kids_win_say'), 1.6, 'kids');
@@ -838,7 +842,8 @@ export class Quests {
     if (!f || this.tr.islandHW(f, s) < 1) return { s, u: this.edge(s, side, 4) };
     return { s, u: this.tr.islandU(f, s) - side * (this.tr.islandHW(f, s) + gap), lift: 0.3 };
   }
-  overKicker(K, extra = 1) { return { s: K.s + K.L + 13.8, u: K.u, lift: 3.4 + 1.1 * K.H + extra }; }
+  /** a find hanging just above the top of the flight off kicker K (fitted to the measured flight: ~16 m/s take-off peaks ~4.8 m up, ~6-9 m past the lip) */
+  overKicker(K, extra = 0.4) { return { s: K.s + K.L + 8, u: K.u, lift: 1.4 + 1.1 * K.H + extra }; }
   /** a quest's own kicker with the usual tangerine arc over its flight */
   addKicker(K) {
     const key = K.s + ':' + K.u;
@@ -846,7 +851,7 @@ export class Quests {
     this._kickers.add(key);
     const F = this.level.fixed;
     F.push({ type: 'kicker', s: K.s, u: K.u, w: K.w, L: K.L, H: K.H });
-    for (let k = 0; k < 9; k++) F.push({ type: 'tangerine', s: K.s + K.L + 3 + k * 2.7, u: K.u, lift: 1.2 + Math.sin((k / 8) * Math.PI) * (2.2 + K.H * 1.1), air: true });
+    for (let k = 0; k < 9; k++) F.push({ type: 'tangerine', s: K.s + K.L + 1 + k * 2.2, u: K.u, lift: 0.9 + Math.sin((k / 8) * Math.PI) * (0.4 + K.H * 1.1), air: true });
     this.level.reserve(K.s - 15, K.s + K.L + 35);
   }
 

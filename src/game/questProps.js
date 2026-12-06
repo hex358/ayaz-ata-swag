@@ -29,7 +29,8 @@ export class Props {
     const sh = new THREE.Shape();
     sh.moveTo(0, 1.3); sh.lineTo(1.5, -0.2); sh.lineTo(1.5, -1.0); sh.lineTo(0, 0.5); sh.lineTo(-1.5, -1.0); sh.lineTo(-1.5, -0.2); sh.closePath();
     this.chevGeo = G(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2));
-    this.chevMat = this._own(new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.akshakar).multiplyScalar(1.8), transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+    // blue on white snow: normal blending, additive would vanish on the lit snow
+    this.chevMat = this._own(new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.chapan), transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
     // small solids
     this.box = G(new THREE.BoxGeometry(1, 1, 1));
     this.cyl = G(new THREE.CylinderGeometry(0.5, 0.5, 1, 10));
@@ -73,7 +74,7 @@ export class Props {
   /** additive glow sprite in a palette colour */
   haloSprite(color, size = 1.4) {
     let m = this.halo[color];
-    if (!m) m = this.halo[color] = this._own(new THREE.SpriteMaterial({ map: this.haloTex, color: new THREE.Color(color).multiplyScalar(1.6), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    if (!m) m = this.halo[color] = this._own(new THREE.SpriteMaterial({ map: this.haloTex, color: new THREE.Color(color), transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
     const s = new THREE.Sprite(m);
     s.scale.setScalar(size);
     return s;
@@ -174,7 +175,7 @@ export class Props {
     this._part(g, this.cone, mat(PAL.snow), 0.44, 2.13, 0, 0.3, 0.1, 0.3, 0, Math.PI / 4);
     const halo = this.haloSprite(PAL.lantern, 2.2); halo.position.set(0.44, 1.86, 0); halo.visible = false; g.add(halo);
     g.userData.set = (lit, k = 1) => {
-      lamp.material = lit ? glow(PAL.lantern, k > 1.2 ? 3.2 : 2.2) : ink;
+      lamp.material = lit ? glow(PAL.lantern, k > 1.2 ? 3.4 : 2.2) : ink;
       halo.visible = lit; halo.scale.setScalar(2.2 * k);
     };
     return g;
