@@ -4,9 +4,14 @@
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --minify --alias:three=./vendor/three.module.min.js --outfile=game.js",
     "kit": "node scripts/kit.mjs",
-    "dev": "esbuild src/main.js --bundle --format=iife --sourcemap --alias:three=./vendor/three.module.min.js --outfile=game.js --watch --servedir=."
+    "dev": "esbuild src/main.js --bundle --format=iife --sourcemap --alias:three=./vendor/three.module.min.js --outfile=game.js --watch --servedir=.",
+    "test:seeds": "node --experimental-default-type=module scripts/seeds.mjs 300",
+    "test:quests": "node --experimental-default-type=module scripts/quests-test.mjs",
+    "test:smoke": "node scripts/smoke.mjs",
+    "verify": "npm run build && npm run test:seeds && npm run test:quests && npm run test:smoke"
   },
   "devDependencies": {
-    "esbuild": "^0.28.0"
+    "esbuild": "^0.28.0",
+    "puppeteer-core": "^24.43.1"
   }
 }

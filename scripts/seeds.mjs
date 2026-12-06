@@ -21,3 +21,5 @@ for (const s of seeds) {
   }
 }
 console.log(`${seeds.length} seeds, ${seeds.length - bad} fair, ${bad} turned down`, issues);
+
+if (bad) process.exitCode = 1;

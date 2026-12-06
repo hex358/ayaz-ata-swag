@@ -115,6 +115,7 @@ export class FX {
       this.flake.vel.set([Math.random() - 0.5, -2 - Math.random() * 2, Math.random() - 0.5], i * 3);
     }
     this.flakeBase = this.flake.pos.slice();
+    this.wind = 0; // sideways drift of the snow, from the weather of the run
     scene.add(this.flake.points);
     this.t = 0;
   }
@@ -195,7 +196,7 @@ export class FX {
     for (let i = 0; i < this.flakeN; i++) {
       const b = this.flakeBase;
       const j = i * 3;
-      f.pos[j] = cx + wrap(b[j] + f.vel[j] * this.t + Math.sin(this.t + i) * 0.6 - cx, 70);
+      f.pos[j] = cx + wrap(b[j] + (f.vel[j] + this.wind) * this.t + Math.sin(this.t + i) * 0.6 - cx, 70);
       f.pos[j + 1] = cy + wrap(b[j + 1] + f.vel[j + 1] * this.t - cy, 34);
       f.pos[j + 2] = cz + wrap(b[j + 2] - cz, 90);
     }

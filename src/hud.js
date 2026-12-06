@@ -156,12 +156,13 @@ export class Hud {
     this.last.moon = k;
     $('h-moon').style.left = k * 0.66 + '%'; // it stops where the sun sits
   }
-  // rows: [goal, progress, done]
-  quests(rows) {
-    const key = rows.map((r) => r[0] + r[1]).join('|');
-    if (this.last.q === key) return;
-    this.last.q = key;
-    $('h-quests').replaceChildren(...rows.map(([goal, val, done]) => el('div', done ? 'done' : '', null, [el('span', '', goal), el('b', '', val)])));
+  // the letter on the road: [from whom, goal, progress or the way, done]; null clears it
+  quest(row) {
+    const box = $('h-quests');
+    if (!row) return box.replaceChildren();
+    const [who, goal, val, done] = row;
+    const card = el('div', 'letter' + (done ? ' done' : ''), null, [el('small', '', who), el('span', '', goal), el('b', '', val)]);
+    box.replaceChildren(card);
   }
   avalanche(gap, on, hot) {
     const a = $('h-aval');

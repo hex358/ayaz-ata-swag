@@ -1,11 +1,13 @@
 import { YARD } from './i18n-yard.js';
 import { RUN } from './i18n-run.js';
+import { LETTERS } from './i18n-letters.js';
 
 export const LANGS = ['ru', 'kk', 'en'];
 
 const S = {
   ru: {
     sub: 'Шымбулак · в ночь на 2027',
+    wx_clear: 'Ночь ясная, сияние видно издалека.', wx_light: 'Идёт лёгкий снег.', wx_snow: 'Всю ночь идёт мягкий снег.',
     track: 'Трасса', tr_day: 'Трасса дня', tr_new: 'Новый заезд', tr_url: 'Трасса по ссылке', seed_n: 'трасса №{n}',
     trd_day: 'Сегодня у всех одна и та же гора. Сравните, кто быстрее.', trd_new: 'Новые повороты, арки, дома и погода. Номер трассы можно отправить другу.', trd_url: 'Эту трассу тебе прислали. Номер тот же, гора та же.',
     play: 'Играть', mode: 'Режим', music: 'Музыка', board: 'Доска', records: 'Рекорды', lang: 'Язык',
@@ -56,6 +58,7 @@ const S = {
   },
   kk: {
     sub: 'Шымбұлақ · 2027 жылға қараған түн',
+    wx_clear: 'Түн ашық, шұғыла алыстан көрінеді.', wx_light: 'Жеңіл қар жауып тұр.', wx_snow: 'Түні бойы жұмсақ қар жауады.',
     track: 'Трасса', tr_day: 'Күн трассасы', tr_new: 'Жаңа сапар', tr_url: 'Сілтемедегі трасса', seed_n: '№{n} трасса',
     trd_day: 'Бүгін бәріне бір тау. Кім жылдам екенін салыстырыңдар.', trd_new: 'Жаңа бұрылыстар, аркалар, үйлер мен ауа райы. Трасса нөмірін досыңа жібер.', trd_url: 'Бұл трассаны саған жіберді. Нөмір бір, тау да бір.',
     play: 'Ойнау', mode: 'Режим', music: 'Музыка', board: 'Тақтай', records: 'Рекордтар', lang: 'Тіл',
@@ -106,6 +109,7 @@ const S = {
   },
   en: {
     sub: 'Shymbulak · New Year night 2027',
+    wx_clear: 'A clear night: the northern lights show from far away.', wx_light: 'Light snow is falling.', wx_snow: 'Soft snow falls all night.',
     track: 'Track', tr_day: 'Track of the day', tr_new: 'New run', tr_url: 'Shared track', seed_n: 'track #{n}',
     trd_day: 'Everyone rides the same mountain today. See who is faster.', trd_new: 'New bends, arches, houses and weather. Send the track number to a friend.', trd_url: 'Someone sent you this track. Same number, same mountain.',
     play: 'Play', mode: 'Mode', music: 'Music', board: 'Board', records: 'Records', lang: 'Language',
@@ -156,7 +160,7 @@ const S = {
   },
 };
 
-for (const l in YARD) Object.assign(S[l], YARD[l], RUN[l]);
+for (const l in YARD) Object.assign(S[l], YARD[l], RUN[l], LETTERS[l]);
 
 let cur = 'ru';
 export const setLang = (l) => {
