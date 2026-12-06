@@ -14,6 +14,10 @@
   --glass-2: rgba(13, 20, 38, 0.78);
   --line: rgba(255, 247, 234, 0.16);
   --ribbon: #fff1c9;
+  --gold: #e8b04a;      /* PAL.giftGold */
+  --silver: #dfe8f0;    /* PAL.silver */
+  --bronze: #b07a4f;    /* PAL.woodLight */
+  --skin: #f0c3a0;      /* PAL.skin */
   --gift: #d6453d;
   --r: 14px;
   --head: 'Unbounded Variable', 'Nunito Variable', system-ui, sans-serif;
@@ -203,4 +207,68 @@ dd { margin: 2px 0 0; font-family: var(--head); font-weight: 700; font-size: 19p
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
+
+/* ------------------------------------------------------------- side quests */
+.qchips { position: absolute; top: 74px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.qchip { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--glass); border: 2px solid var(--line); font-weight: 800; font-size: 16px; color: var(--ink); animation: enter 300ms var(--ease) both; }
+.qchip i { display: grid; place-items: center; width: 26px; height: 26px; color: var(--warm); }
+.qchip i svg { width: 22px; height: 22px; }
+.qchip em { display: grid; place-items: center; color: var(--teal); }
+.qchip.done { border-color: var(--gold); box-shadow: 0 0 18px rgba(232, 176, 74, 0.35); }
+.qchip.failed { opacity: 0.7; }
+.qchip.failed em { color: var(--red); }
+.qchip.urgent span { color: var(--red); animation: pulse 0.8s ease-in-out infinite; }
+.photobtn { position: absolute; right: 22px; bottom: 20vh; width: 76px; height: 76px; border-radius: 999px; display: grid; place-items: center; background: var(--glass-2); border: 3px solid var(--warm); color: var(--ink); box-shadow: 0 0 0 6px rgba(255, 197, 107, 0.18), 0 10px 28px rgba(0, 0, 0, 0.35); animation: enter 260ms var(--ease) both, pulse 1.2s 300ms ease-in-out infinite; }
+.photobtn svg { width: 38px; height: 38px; }
+.photobtn b { position: absolute; right: -4px; bottom: -4px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 9px; background: var(--warm); color: var(--night); font-family: var(--head); font-size: 15px; display: grid; place-items: center; }
+.flash { position: fixed; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; }
+.flash.on { animation: flash 420ms ease-out; }
+.polas { position: absolute; right: 16px; top: 128px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.pola { margin: 0; padding: 7px 7px 6px; background: var(--ink); border-radius: 4px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); transform: rotate(-3deg); animation: polaIn 700ms var(--ease) both; transition: opacity 400ms ease-in, transform 400ms ease-in; }
+.pola img { display: block; width: 150px; height: 100px; object-fit: cover; background: var(--muted); animation: develop 1.8s ease-out both; }
+.pola figcaption { margin-top: 4px; font-family: var(--body); font-weight: 800; font-size: 12px; color: var(--night); text-align: center; }
+.pola.out { opacity: 0; transform: translateX(30px) rotate(4deg); }
+.medal { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; font-family: var(--head); font-weight: 900; font-size: clamp(20px, 2.6vw, 30px); text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); animation: medalIn 520ms var(--ease) both; }
+.medal i svg { width: 96px; height: 96px; filter: drop-shadow(0 0 18px rgba(255, 200, 110, 0.6)); }
+.medal.gold i { color: var(--gold); }
+.medal.silver i { color: var(--silver); }
+.medal.bronze i { color: var(--bronze); }
+.radio .ava.apa { background: radial-gradient(circle at 50% 46%, var(--skin) 0 28%, transparent 29%), radial-gradient(circle at 50% 40%, var(--ink-2) 0 60%, var(--red) 61%); box-shadow: 0 0 0 2px var(--warm); }
+.radio .ava.rival { background: radial-gradient(circle at 50% 44%, var(--skin) 0 28%, transparent 29%), radial-gradient(circle at 50% 30%, var(--teal) 0 60%, var(--night) 61%); box-shadow: 0 0 0 2px var(--teal); }
+.radio .ava.kids { background: radial-gradient(circle at 50% 52%, var(--skin) 0 30%, transparent 31%), radial-gradient(circle at 50% 18%, var(--red) 0 48%, var(--ink) 49% 56%, var(--night) 57%); box-shadow: 0 0 0 2px var(--red); }
+.radio .ava.coach { background: radial-gradient(circle at 50% 46%, var(--skin) 0 28%, transparent 29%), radial-gradient(circle at 50% 30%, var(--teal) 0 58%, var(--ice) 59%); box-shadow: 0 0 0 2px var(--ice); }
+.radio .ava.worker { background: radial-gradient(circle at 50% 50%, var(--skin) 0 28%, transparent 29%), radial-gradient(circle at 50% 22%, var(--warm-2) 0 50%, var(--night) 51%); box-shadow: 0 0 0 2px var(--warm-2); }
+.result.wide { width: min(1000px, 95vw); display: grid; grid-template-columns: 1fr 1.1fr; column-gap: 26px; align-content: start; max-height: 94vh; overflow: auto; }
+.result.wide > * { grid-column: 1; }
+.result.wide > .rq { grid-column: 2; grid-row: 1 / span 6; text-align: left; }
+.rq h3 { margin: 0 0 8px; font-family: var(--head); font-size: 18px; color: var(--warm); }
+.rq ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.rq li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.rq li > i { flex: 0 0 26px; height: 26px; display: grid; place-items: center; color: var(--warm); }
+.rq li > i svg { width: 22px; height: 22px; }
+.rq li div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rq li b { font-size: 14px; }
+.rq li span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.rq li em { color: var(--teal); }
+.rq li.no { opacity: 0.72; }
+.rq li.no em { color: var(--red); }
+.rpolas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.rpolas .pola { transform: rotate(var(--r)); animation: polaIn 600ms var(--ease) both; }
+.rpolas .pola img { width: 128px; height: 85px; animation: none; }
+@keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes polaIn { from { opacity: 0; transform: translate(-30vw, 30vh) scale(2.2) rotate(8deg); } to { opacity: 1; } }
+@keyframes develop { from { filter: brightness(2.6) saturate(0) sepia(0.4); } to { filter: none; } }
+@keyframes medalIn { from { opacity: 0; transform: translate(-50%, 24px) scale(0.5); } to { opacity: 1; transform: translateX(-50%); } }
+@media (max-width: 760px) {
+  .qchips { top: 112px; right: 10px; }
+  .qchip { font-size: 14px; min-height: 32px; }
+  .polas { top: 170px; right: 10px; }
+  .pola img { width: 110px; height: 73px; }
+  .photobtn { bottom: 24vh; right: 14px; }
+  .result.wide { display: block; max-height: 88vh; }
+  .rq { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photobtn { animation: none; }
 }

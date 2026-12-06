@@ -13,6 +13,7 @@ import { createAyazAta } from '../world/characters.js';
 import { Player } from './Player.js';
 import { CameraRig } from './CameraRig.js';
 import { Combo } from './Combo.js';
+import { Quests } from './Quests.js';
 import { t, lines } from '../ui/i18n.js';
 
 const STORY_TIME = 420; // 23:53:00 -> 00:00:00
@@ -79,6 +80,8 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 2600);
     this.camRig = new CameraRig(this.camera, this.track);
     this.combo = new Combo(t);
+    // side quests: placed before the world streams its first segments (they reserve stretches)
+    this.quests = new Quests(this);
 
     // session state
     this.phase = 'intro';
@@ -131,6 +134,7 @@ export class Game {
     this.ui.setScore(0);
     this.audio.sfx('go');
     this.ui.toast(t('go'), 'gold');
+    this.quests.start();
     this._hud(0);
   }
 
@@ -213,6 +217,8 @@ export class Game {
     this.prevS = P.s;
     P.update(dt, input);
     this.distance = Math.max(this.distance, P.s);
+    this.quests.update(dt);
+    if (input.photo) this.quests.requestPhoto();
     this._playerEvents();
     this._collide(dt);
     // live trick label while airborne
@@ -532,6 +538,7 @@ export class Game {
       e.snowman.parent.remove(e.snowman);
       this.world.root.add(nm); e.extra.push(nm);
       this.items.carrot = false;
+      this.carrotDone = true;
       this.score += 1500;
     }
     this.ui.setQuest(Object.keys(this.items).filter((k) => this.items[k]).map((k) => (k === 'puppy' ? 'paw' : 'carrot')));
@@ -586,6 +593,7 @@ export class Game {
       m.relight = 0; // Ayaz Ata's magic turns the rink lights on one by one
     }
     this.timeAtFinish = this.timeLeft;
+    this.quests.finishRun();
     this.finishStage = 0;
   }
 
@@ -669,6 +677,7 @@ export class Game {
       this._bankCombo(true);
       this.audio.sfx('win');
       this.ui.toast(t('result_three'), 'gold');
+      this.quests.finishRun();
       return;
     }
     // story: midnight came first
@@ -680,10 +689,12 @@ export class Game {
     this.audio.sfx('lose');
     this._midnight(false);
     this.late = true;
+    this.quests.finishRun();
   }
 
   endFree() {
     this.phase = 'done';
+    this.quests.finishRun();
     this._settleRider();
     this._bankCombo(false);
     this.resultShown = true;
@@ -691,6 +702,13 @@ export class Game {
   }
 
   _result(ok) {
+    const r = this._resultBase(ok);
+    r.quests = this.quests.summary();
+    r.photos = this.quests.photos;
+    return r;
+  }
+
+  _resultBase(ok) {
     const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const best = this.combo.best.points ? `${this.combo.best.label}` : '—';
     if (this.mode === 'story') {
@@ -715,6 +733,7 @@ export class Game {
   }
 
   dispose() {
+    this.quests.dispose();
     this.world.dispose();
     this.sky.dispose();
     this.fx.dispose();

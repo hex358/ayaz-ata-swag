@@ -11,9 +11,23 @@ const ICON = {
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   paw: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16" rx="4.6" ry="3.8" fill="currentColor"/><circle cx="6.5" cy="10.5" r="2" fill="currentColor"/><circle cx="10" cy="7" r="2" fill="currentColor"/><circle cx="14" cy="7" r="2" fill="currentColor"/><circle cx="17.5" cy="10.5" r="2" fill="currentColor"/></svg>',
   carrot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 15 9l2 2L7 21c-1 .7-2.6-.6-2-2Z" fill="currentColor"/><path d="M15 9c0-2 1-4 3-5M16 10c2 0 4-1 5-3M15.5 9.5l3-3" stroke="#3f8f5a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  // side quests
+  golden: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7" fill="currentColor"/><path d="M12 7c0-2 1.2-3.4 3.2-3.9M12 7c-1.5-1.7-3.7-1.8-5.2-.8C8 7.9 10 8.3 12 7Z" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  coal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 7 8l6-3 6 4 1 7-5 4H8Z" fill="currentColor"/><path d="M9 11l3 2 3-3" stroke="var(--night)" stroke-width="1.4" fill="none" opacity=".6"/></svg>',
+  stones: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21 6.5 10 12 3l5.5 7L15 21Z" fill="currentColor"/><path d="M12 7v10" stroke="var(--night)" stroke-width="1.4" opacity=".45"/></svg>',
+  lanterns: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v2h-4z" fill="currentColor"/><path d="M7 6h10l-1.5 12h-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9c1.6 1.8 1.6 3.6 0 5-1.6-1.4-1.6-3.2 0-5Z" fill="currentColor"/><path d="M8 21h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  race: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 4h14v9H5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 4h3.5v3H5zm7 0h3.5v3H12zM8.5 7H12v3H8.5zm7 0H19v3h-3.5zM5 10h3.5v3H5zm7 0h3.5v3H12z" fill="currentColor"/></svg>',
+  slalom: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V5M15 21V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6 5l7 3-7 3zM15 9l6 2.5-6 2.5z" fill="currentColor"/></svg>',
+  photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="currentColor"/></svg>',
+  kids: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17c0-5 3-9 7-9s7 4 7 9Z" fill="currentColor"/><circle cx="12" cy="5.5" r="2.5" fill="currentColor"/><path d="M4 17h16v3H4z" fill="currentColor" opacity=".7"/></svg>',
+  tea: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h13v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z" fill="currentColor"/><path d="M17 12h1.5a2.5 2.5 0 0 1 0 5H16" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8.5c-1-1.3 1-2.2 0-3.6M12 8.5c-1-1.3 1-2.2 0-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  medal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h3l1.4 7M16 2h-3l-1.4 7" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="15" r="6.5" fill="currentColor"/><path d="m12 11.5 1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3Z" fill="var(--night)" opacity=".55"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  cross: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
 };
 
 const LANG_LABEL = { kk: 'ҚАЗ', ru: 'РУС', en: 'ENG' };
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ');
 
 export class UI {
@@ -52,6 +66,11 @@ export class UI {
         <div class="trick" id="trick"><div class="trick-names" id="tnames"></div><div class="trick-pts" id="tpts"></div><div class="trick-bar"><i id="tbar"></i></div></div>
         <div class="toasts" id="toasts"></div>
         <div class="tip" id="tip"></div>
+        <div class="qchips" id="qchips"></div>
+        <button class="photobtn ui-hit" id="photobtn" hidden aria-label="photo">${ICON.photo}<b>F</b></button>
+        <div class="polas" id="polas"></div>
+        <div class="medal" id="medal" hidden><i></i><span></span></div>
+        <div class="flash" id="flash"></div>
         <div class="touchhint" id="touchhint" hidden><span>◀</span><span>▲</span><span>▶</span></div>
       </section>
 
@@ -82,6 +101,7 @@ export class UI {
           <h2 id="rtitle"></h2>
           <p id="rsub" class="sub"></p>
           <dl id="rstats"></dl>
+          <div class="rq" id="rq" hidden><h3 data-t="quests"></h3><ul id="rqlist"></ul><div class="rpolas" id="rpolas"></div></div>
           <p id="rrecord" class="record" hidden></p>
           <div class="row">
             <button class="btn primary" id="again"><span data-t="again"></span></button>
@@ -112,6 +132,7 @@ export class UI {
     click('again', () => h.onRestart());
     click('rmenu', () => h.onMenu());
     click('pausebtn', () => h.onPause());
+    click('photobtn', () => h.onPhoto?.());
     for (const id of ['volMusic', 'volSfx']) this.$(id).addEventListener('input', () => h.onVolume?.(+this.$('volMusic').value / 100, +this.$('volSfx').value / 100));
     for (const b of this.root.querySelectorAll('button')) b.addEventListener('pointerenter', () => h.hover?.());
   }
@@ -188,6 +209,8 @@ export class UI {
     this.$('tip').classList.remove('show');
     this.$('quest').innerHTML = '';
     this.$('radio').hidden = true;
+    this._rq = []; clearTimeout(this._rqT);
+    this.$('qchips').innerHTML = ''; this.$('polas').innerHTML = ''; this.$('photobtn').hidden = true; this.$('medal').hidden = true;
     if (this.touch) { const th = this.$('touchhint'); th.hidden = false; clearTimeout(this._th); this._th = setTimeout(() => (th.hidden = true), 6000); }
   }
 
@@ -265,13 +288,55 @@ export class UI {
     this._tip = setTimeout(() => el.classList.remove('show'), ms);
   }
 
-  radio(text, ms = 4200) {
+  /** Akshakar on the radio, or a character (who = { name, ava }); a line shown < 2.4 s ago is let finish first */
+  radio(text, ms = 4200, who = null) {
     const r = this.$('radio');
+    const now = performance.now();
+    if (!r.hidden && now - (this._rShown || 0) < 2400) {
+      (this._rq || (this._rq = [])).push([text, ms, who]);
+      if (this._rq.length > 2) this._rq.shift();
+      clearTimeout(this._rqT);
+      this._rqT = setTimeout(() => this._radioNext(), 2400 - (now - this._rShown));
+      return;
+    }
+    this._rShown = now;
+    r.querySelector('b').textContent = who ? who.name : t('akshakar');
+    r.querySelector('.ava').className = 'ava' + (who && who.ava ? ' ' + who.ava : '');
     this.$('radiotext').textContent = text;
     r.hidden = false;
     r.classList.remove('in'); void r.offsetWidth; r.classList.add('in');
     clearTimeout(this._rt);
-    this._rt = setTimeout(() => { r.hidden = true; }, ms);
+    this._rt = setTimeout(() => { r.hidden = true; this._radioNext(); }, ms);
+  }
+  _radioNext() { const n = this._rq && this._rq.shift(); if (n) { this._rShown = 0; this.$('radio').hidden = true; this.radio(...n); } }
+
+  // ---------------------------------------------------------------- side quests
+  /** small chips under the gifts: the hunt and the one running errand */
+  questChips(list) {
+    this.$('qchips').innerHTML = list.map((c) => `<div class="qchip ${c.st}${c.urgent ? ' urgent' : ''}"><i>${ICON[c.icon] || ''}</i><span>${esc(c.text)}</span>${c.st === 'done' ? `<em>${ICON.check}</em>` : c.st === 'failed' ? `<em>${ICON.cross}</em>` : ''}</div>`).join('');
+  }
+  photoZone(on) { const b = this.$('photobtn'); b.hidden = !on; b.querySelector('b').hidden = !!this.touch; }
+  flash() { const f = this.$('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+  polaroid(src, cap) {
+    const box = this.$('polas');
+    const el = document.createElement('figure');
+    el.className = 'pola';
+    el.innerHTML = '<img alt=""><figcaption></figcaption>';
+    el.querySelector('img').src = src; el.querySelector('img').alt = cap;
+    el.querySelector('figcaption').textContent = cap;
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => el.classList.add('out'), 3800);
+    setTimeout(() => el.remove(), 4300);
+  }
+  medal(kind, text) {
+    const m = this.$('medal');
+    m.className = 'medal ' + kind;
+    m.querySelector('i').innerHTML = ICON.medal;
+    m.querySelector('span').textContent = text;
+    m.hidden = false;
+    clearTimeout(this._md);
+    this._md = setTimeout(() => (m.hidden = true), 2800);
   }
 
   // ---------------------------------------------------------------- dialogue
@@ -301,6 +366,13 @@ export class UI {
     this.$('rsub').hidden = !r.sub;
     this.$('stars').innerHTML = r.stars == null ? '' : [0, 1, 2].map((i) => `<i class="${i < r.stars ? 'on' : ''}" style="--d:${i * 120}ms">${ICON.star}</i>`).join('');
     this.$('rstats').innerHTML = r.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    // side quests: what was done, what was missed, and the polaroids
+    const Q = r.quests || [], ph = r.photos || [];
+    this.$('rq').hidden = !Q.length;
+    this.$('result').querySelector('.result').classList.toggle('wide', Q.length > 0);
+    this.$('rqlist').innerHTML = Q.map((q) => `<li class="${q.ok ? 'ok' : 'no'}"><i>${ICON[q.icon] || ''}</i><div><b>${esc(q.name)}</b><span>${esc(q.line)}</span></div><em>${q.ok ? ICON.check : ICON.cross}</em></li>`).join('');
+    this.$('rpolas').innerHTML = ph.map((p, i) => `<figure class="pola still" style="--r:${[-4, 3, -2][i % 3]}deg"><img alt="${esc(p.cap)}" src="${p.src}"><figcaption>${esc(p.cap)}</figcaption></figure>`).join('');
+    this.$('rpolas').hidden = !ph.length;
     const rec = this.$('rrecord');
     rec.hidden = !r.record; rec.textContent = t('new_record');
     setTimeout(() => this.$('again').focus({ preventScroll: true }), 50);

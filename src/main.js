@@ -46,6 +46,7 @@ class App {
       onMenu: () => this.toMenu(),
       onFinishRun: () => { this.resume(); this.game.endFree(); },
       onPause: () => this.pause(),
+      onPhoto: () => this.game && this.game.quests.requestPhoto(),
       onVolume: (music, sfx) => { this.vol = { music, sfx }; localStorage.setItem('aa_vol', JSON.stringify(this.vol)); this.audio.setVolumes({ music, sfx }); },
       onTod: () => {
         const order = ['evening', 'night', 'day'];
@@ -95,6 +96,8 @@ class App {
     window.__app = this;
     if (params.get('autostart')) setTimeout(() => this.play(this.mode), 300);
     if (params.get('bot')) this._installBot();
+    // debug=quests: a scripted proof that every side quest of this map can be finished
+    if ((params.get('debug') || '').includes('quests')) import('./game/QuestProof.js').then((m) => m.runQuestProof(this));
     requestAnimationFrame((t) => this.frame(t));
   }
 
@@ -309,6 +312,7 @@ class App {
     }
     if (this.state !== 'play' || this.game.phase !== 'ride') this.pipeline.grade.uniforms.uSpeed.value *= 0.85;
     this.pipeline.render(dt);
+    if (this.game.quests.pendingShot) this.game.quests.afterRender(this.pipeline.renderer); // polaroid of this very frame
   }
 
   // ------------------------------------------------------------------ test driver
@@ -328,7 +332,9 @@ class App {
       const reach = tr.halfWidthBase(P.s) > 30 ? 200 : 110;
       const house = g.level.houses.find((h) => !h.done && h.s - P.s > -2 && h.s - P.s < reach);
       const quest = g.world.entities.find((e) => e.alive && e.quest && e.s - P.s > 3 && e.s - P.s < 70 && laneOf(e.x, e.s) === lane);
-      if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
+      const aim = g.quests && g.quests.botTarget(); // proof runs steer to a side-quest goal
+      if (aim) { target = aim.x; look = Math.max(6, aim.s - P.s); }
+      else if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
       else if (quest) { target = quest.x; look = Math.max(6, quest.s - P.s); }
       else for (const e of g.world.entities) {
         if (!e.alive || !e.pickup) continue;

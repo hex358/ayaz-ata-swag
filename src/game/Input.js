@@ -111,6 +111,7 @@ export class Input {
       grab: this.down('ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyK') || this.touch.grab || gGrab,
       pause: this.hit('Escape', 'KeyP'),
       confirm: this.hit('Space', 'Enter') || this.touch.tap,
+      photo: this.hit('KeyF'),                                   // side quest «Photographer»
     };
     this.touch.jump = false;
     this.touch.jumpNow = false;
