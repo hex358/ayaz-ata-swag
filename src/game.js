@@ -8,8 +8,8 @@ import { rules, makeGifts } from './rules.js';
 import { events } from './events.js';
 import { mergen, makeBalls } from './mergen.js';
 import { Avalanche } from './avalanche.js';
-import { progress, commit } from './quests.js';
-import { t } from './i18n.js';
+import { commit, KIDS } from './quests.js';
+import { t, lang } from './i18n.js';
 
 const RANKS = ['D', 'C', 'B', 'A', 'S'];
 const FIRE = [[1, 0.35, 0.25], [1, 0.8, 0.25], [0.4, 0.9, 0.55], [0.4, 0.7, 1], [1, 0.5, 0.85]];
@@ -78,6 +78,7 @@ export class Game {
     this.hud.lines(0);
     this.audio.silenceRide();
     this.music.setMode(true);
+    this.questOff();
     this.snap = true; // no camera glide from wherever it was
     this.setState('title');
   }
@@ -305,20 +306,8 @@ export class Game {
     if (R.x2 > 0) items.push(t('i_x2') + ' ' + Math.ceil(R.x2));
     if (R.turbo > 0) items.push(t('i_samovar') + ' ' + Math.ceil(R.turbo));
     h.items(items);
-    // letters in hand: progress, and a cheer the moment one is done
-    const L = this.save.data.letters.filter((l) => l.open && l.q !== 'parcel' && l.p < l.n);
-    h.quests(L.map((l, i) => {
-      const v = progress(l, R, this.modeId);
-      if (v >= l.n && !R.told[i] && this.state === 'play') {
-        R.told[i] = true;
-        h.pop(t('q_done'), 'big gold');
-        this.audio.sfx('quest');
-      }
-      // a thing to find shows the way to it instead of a count
-      const f = v < l.n && l.q === 'find_' + R.find && this.findInfo();
-      const way = f && f.dist > 0 ? Math.round(f.dist / 10) * 10 + ' ' + t('m') + (f.side ? ' ' + t(f.side > 0 ? 'on_right' : 'on_left') : '') : null;
-      return [t('q_' + l.q, { n: fmt(l.n) }), way || fmt(v) + ' / ' + fmt(l.n), v >= l.n];
-    }));
+    // the letter on the road: its line, the beam over its target, the cheer
+    this.questTick();
   }
 
   finishRun(reason) {
@@ -365,7 +354,7 @@ export class Game {
     if (delivery && !fail) rows.push([t('r_time'), '+' + fmt(timeBonus)]);
     if (archBonus) rows.push([t('r_archall'), '+' + fmt(archBonus)]);
     if (hero.score !== 1) rows.push([t('hero_' + hero.id), '×' + hero.score]);
-    for (const l of letters) rows.push([t('r_letter'), t('q_' + l.q, { n: fmt(l.n) })]);
+    for (const l of letters) rows.push([t('r_letter') + ' · ' + (KIDS[l.who] ? KIDS[l.who][lang() === 'en' ? 'en' : 'ru'] : ''), t('q_' + l.q, { n: fmt(l.n) })]);
     let title = t(delivery ? 'win' : R.reason === 'avalanche' ? 'lose_aval' : this.modeId === 'free' ? 'done_free' : 'done_trick');
     let desc = letters.length ? t('r_mail') : '';
     if (fail) {

@@ -1,16 +1,30 @@
 import { SCORE, ZONES } from './config.js';
 import { fmt } from './util.js';
-import { centerX, halfWidth, laneNear, laneU, nextRamp } from './course.js';
+import * as THREE from 'three';
+import { centerX, halfWidth, laneNear, laneU, nextRamp, terrainY } from './course.js';
 import { EVENTS } from './spawner.js';
-import { RING } from './gates.js';
-import { t } from './i18n.js';
+import { RING, beam } from './gates.js';
+import { t, lang } from './i18n.js';
+import { KIDS, QUESTS, active, progress } from './quests.js';
+
+// what a trick letter points at: the next kicker
+const KICKER = ['tricks', 'line', 'perfect', 'grab', 'combo'];
+// the warm beam over what the letter on the road asks for, and where it stands (reused every frame)
+let marker = null;
+const tgt = { on: false, x: 0, d: 0 };
+const kidName = (who) => (lang() === 'en' ? KIDS[who].en : KIDS[who].ru);
+const kidFrom = (who) => kidName(who) + ' · ' + t('c_' + KIDS[who].town);
 
 // Mixed into Game.prototype: the arches, the lost thing a letter asks for,
 // and the mini-games that wait in the side lanes.
 export const events = {
   // what the letters in hand ask of the course: a mini-game, a thing to find
+  // (the letter on the road comes first: its mini-game is the one at the fork)
   asks() {
-    const open = this.save.data.letters.filter((l) => l.open && l.p < l.n).map((l) => l.q);
+    const D = this.save.data;
+    const a = active(D);
+    const open = D.letters.filter((l) => l.open && l.p < l.n).map((l) => l.q);
+    if (a) open.unshift(a.q);
     const find = open.find((q) => q.startsWith('find_'));
     return { want: open.find((q) => EVENTS.includes(q)), find: find && find.slice(5) };
   },
@@ -168,6 +182,102 @@ export const events = {
     const f = (this.world.chunks.get(R.findI) || {}).find;
     if (f) return f.gone ? null : { dist: f.d - this.player.d, side: Math.sign(f.x - this.player.x) || 1 };
     return { dist: R.findI * 80 + 55 - this.player.d, side: 0 };
+  },
+
+  // the yard has no letter on the road
+  questOff() {
+    if (marker) marker.visible = false;
+  },
+
+  // Where the letter on the road points: the lost thing, the fork with its
+  // mini-game, or the next kicker for a trick letter. Fills tgt; no allocations.
+  questTarget(q) {
+    const p = this.player;
+    tgt.on = false;
+    if (q.startsWith('find_')) {
+      const f = (this.world.chunks.get(this.run.findI) || {}).find;
+      if (f && !f.taken && !f.gone) ((tgt.on = true), (tgt.x = f.x), (tgt.d = f.d));
+      else if (this.run.findI >= 0 && !this.run.found) ((tgt.on = true), (tgt.x = centerX(this.run.findI * 80 + 55)), (tgt.d = this.run.findI * 80 + 55));
+    } else if (EVENTS.includes(q)) {
+      const L = laneNear(p.d + 2, p.d + 520);
+      if (L && L.type === q && p.d < L.d + 24) {
+        tgt.on = true;
+        tgt.d = L.d + 26;
+        tgt.x = centerX(tgt.d) + laneU(L, tgt.d);
+      }
+    } else if (KICKER.includes(q)) {
+      const r = nextRamp(p.d + 3, 200);
+      if (r) ((tgt.on = true), (tgt.x = r.x), (tgt.d = r.d));
+    }
+    return tgt;
+  },
+
+  // Once a frame: the one letter on the road. Its line on the screen with the
+  // way to the target, a beam over the target, a soft bell on each step, and
+  // a cheer from the child when it is done. Text is rebuilt only on change.
+  questTick() {
+    const R = this.run;
+    const D = this.save.data;
+    const h = this.hud;
+    const play = this.state === 'play';
+    if (!marker) {
+      marker = new THREE.Mesh(beam(), this.world.matGlow);
+      marker.visible = false;
+      this.scene.add(marker);
+    }
+    // any letter finished on this run gets its cheer, the one on the road the biggest
+    const a = active(D);
+    for (let i = 0; i < D.letters.length; i++) {
+      const l = D.letters[i];
+      if (!l.open || l.p >= l.n || R.told[i] || !QUESTS[l.q]) continue;
+      if (progress(l, R, this.modeId) < l.n || !play) continue;
+      R.told[i] = true;
+      if (l === a) {
+        h.pop(t('q_thanks'), 'big gold', kidFrom(l.who));
+        this.audio.sfx('quest');
+        this.fx.confetti(this.player.x, this.player.y + 3, -this.player.d - 6, 60);
+      } else {
+        h.pop(t('l_stamp') + ' ' + kidName(l.who), 'gold');
+        this.audio.sfx('clean', 3);
+      }
+    }
+    if (!a || !QUESTS[a.q]) {
+      marker.visible = false;
+      if (R.qk !== null) ((R.qk = null), h.quest(null));
+      return;
+    }
+    const v = progress(a, R, this.modeId);
+    const done = v >= a.n;
+    const T = done ? null : this.questTarget(a.q);
+    const p = this.player;
+    let dist = 0;
+    let side = 0;
+    if (T && T.on && T.d > p.d) {
+      dist = Math.max(10, Math.round((T.d - p.d) / 10) * 10);
+      side = dist > 300 || Math.abs(T.x - p.x) < 4 ? 0 : Math.sign(T.x - p.x);
+      // the lost thing has its own beam
+      marker.visible = !a.q.startsWith('find_');
+      marker.position.set(T.x, terrainY(T.x, T.d), -T.d);
+      const k = 1 + Math.sin(R.t * 5) * 0.18;
+      marker.scale.set(k, 1, k);
+    } else marker.visible = false;
+    // a soft bell on each step of the way (a big goal counts in sixths)
+    if (R.qL !== a) ((R.qL = a), (R.qv = v));
+    if (play && v > R.qv && !done) {
+      const step = a.n <= 12 ? 1 : Math.ceil(a.n / 6);
+      if (Math.floor(v / step) > Math.floor(R.qv / step)) {
+        h.pop(fmt(v) + ' / ' + fmt(a.n), 'quest');
+        this.audio.sfx('clean', Math.min(3, Math.floor((v / a.n) * 4)));
+      }
+    }
+    R.qv = v;
+    if (R.qk === a && R.qkv === v && R.qkd === dist && R.qks === side) return;
+    R.qk = a;
+    R.qkv = v;
+    R.qkd = dist;
+    R.qks = side;
+    const way = dist ? t(side > 0 ? 'w_right' : side < 0 ? 'w_left' : 'w_ahead', { m: dist }) : '';
+    h.quest([kidFrom(a.who), t('q_' + a.q, { n: fmt(a.n) }), way || fmt(v) + ' / ' + fmt(a.n), done]);
   },
 
   // The autopilot's line: into a side lane and at what stands there, else

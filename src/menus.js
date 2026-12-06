@@ -3,7 +3,7 @@ import { LANGS, setLang, lang, t } from './i18n.js';
 import { TRACKS } from './music.js';
 import { Menu, el } from './hud.js';
 import { fmt } from './util.js';
-import { WHO, claim, isDone } from './quests.js';
+import { KIDS, claim, isDone, active, setActive, chainOf } from './quests.js';
 
 const $ = (id) => document.getElementById(id);
 const LANG_NAME = { ru: 'Русский', kk: 'Қазақша', en: 'English' };
@@ -89,32 +89,51 @@ export function setupMenus(g) {
     g.start(D.mode);
   };
 
-  // an envelope is opened first, read, and its reward collected when the task is done
+  // An envelope is opened first and read. Enter on an open letter takes it
+  // on the road (its goal is the line on the screen during the run); a
+  // finished one is collected: cookies, maybe a board, a stamp, and the same
+  // child writes again.
   const letter = (i) => {
     const l = D.letters[i];
     if (!l.open) {
       l.open = true;
+      if (!active(D) || active(D) === l) setActive(D, l);
       sfx('letter');
     } else if (isDone(l)) {
-      claim(D, i);
+      const got = claim(D, i);
       sfx('buy');
+      note = t('l_got', { r: got.r }) + (got.board ? '. ' + t('l_newboard', { b: t('b_' + got.board) }) : '');
       title.set(items(), Math.min(i, D.letters.length - 1), false);
-    } else return;
+    } else {
+      setActive(D, l);
+      note = '';
+    }
     save.write();
     drawTabs();
   };
-  const from = (l) => (lang() === 'en' ? WHO[l.who][1] : WHO[l.who][0]) + ' · ' + t('c_' + WHO[l.who][3]);
+  const kid = (l) => KIDS[l.who] || KIDS[0];
+  const name = (l) => (lang() === 'en' ? kid(l).en : kid(l).ru);
+  const from = (l) => name(l) + ' · ' + t('c_' + kid(l).town);
+  const hook = (l) => t(l.s >= 0 ? 'lq_' + kid(l).id + '_' + l.s : 'lq_' + l.q, { n: fmt(l.n) });
 
   const items = () => {
     if (tab === 'mail') {
-      return D.letters.map((l, i) => ({
-        cls: () => (!l.open ? 'new' : isDone(l) ? 'gold' : ''),
-        label: () => (!l.open ? t('l_new') : l.q === 'parcel' ? t('l_parcel') + ' · ' + from(l) : from(l)),
-        value: () => (!l.open ? t('l_open') : isDone(l) ? t('l_take') + ' +' + l.r : fmt(l.p) + ' / ' + fmt(l.n)),
-        icon: () => (l.open && isDone(l) ? 'i-cookie' : null),
-        enter: () => letter(i),
-        tap: () => letter(i),
-      }));
+      return [
+        ...D.letters.map((l, i) => ({
+          cls: () => (!l.open ? 'new' : isDone(l) ? 'gold' : l === active(D) ? 'road' : ''),
+          label: () => (!l.open ? t('l_new') + ' · ' + name(l) : from(l)),
+          value: () => (!l.open ? t('l_open') : isDone(l) ? t('l_take') + ' +' + l.r : (l === active(D) ? t('l_active') + ' · ' : '') + fmt(l.p) + ' / ' + fmt(l.n)),
+          icon: () => (l.open && isDone(l) ? 'i-cookie' : null),
+          enter: () => letter(i),
+          tap: () => letter(i),
+        })),
+        // the stamps: letters already answered, newest first
+        ...(D.stamps || []).slice(0, 6).map((st) => ({
+          cls: () => 'stamp',
+          label: () => from(st),
+          value: () => t('l_stamp'),
+        })),
+      ];
     }
     if (tab === 'shop') {
       return [
@@ -179,10 +198,19 @@ export function setupMenus(g) {
     const lines = [];
     if (tab === 'mail') {
       const l = D.letters[title.sel];
+      const st = !l && (D.stamps || [])[title.sel - D.letters.length];
       if (l && l.open) {
-        lines.push(el('q', '', t('lq_' + l.q)));
-        if (l.q !== 'parcel') lines.push(el('b', '', t('q_' + l.q, { n: fmt(l.n) })));
+        lines.push(el('q', '', hook(l)));
+        lines.push(el('b', '', t('q_' + l.q, { n: fmt(l.n) })));
+        const [a, b] = chainOf(D, l.who);
+        const reward = t('l_reward', { r: l.r }) + (l.board && !D.boards.includes(l.board) ? ' ' + t('l_board', { b: t('b_' + l.board) }) : '');
+        lines.push(el('span', '', (l.s >= 0 ? t('l_step', { a: Math.min(a + 1, b), b }) + ' · ' : '') + reward));
+        if (!isDone(l) && l !== active(D)) lines.push(el('span', '', t('l_ride') + ': Enter'));
+      } else if (st) {
+        lines.push(el('q', '', t('ty_' + KIDS[st.who].id)));
+        lines.push(el('span', '', t('l_got', { r: st.r }) + (st.board ? '. ' + t('l_newboard', { b: t('b_' + st.board) }) : '')));
       } else lines.push(el('span', '', t('l_done', { n: D.done })));
+      if (note) lines.push(el('b', '', note));
     } else if (tab === 'shop') {
       const b = BONUSES[title.sel];
       if (note) lines.push(el('b', '', note));

@@ -1,5 +1,6 @@
 import { YARD } from './i18n-yard.js';
 import { RUN } from './i18n-run.js';
+import { LETTERS } from './i18n-letters.js';
 
 export const LANGS = ['ru', 'kk', 'en'];
 
@@ -150,7 +151,7 @@ const S = {
   },
 };
 
-for (const l in YARD) Object.assign(S[l], YARD[l], RUN[l]);
+for (const l in YARD) Object.assign(S[l], YARD[l], RUN[l], LETTERS[l]);
 
 let cur = 'ru';
 export const setLang = (l) => {

@@ -257,3 +257,11 @@ nav .row.on .v b { opacity: 1; animation: none; }
   .dock { width: min(62vw, 26em); }
 }
 #nogl { position: fixed; inset: 0; display: grid; place-items: center; padding: 2em; margin: 0; background: #171a46; color: #fff3dc; font: 600 1.1em/1.5 system-ui, sans-serif; text-align: center; }
+
+/* the letter on the road: who wrote it above the goal */
+#h-quests div.letter { flex-direction: column; align-items: flex-end; gap: .08em; }
+#h-quests div.letter small { font-size: .74em; opacity: .75; letter-spacing: .02em; }
+.pop.quest { font-size: 1.3em; color: var(--gold); }
+nav .row.road > span:first-child::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-left: .5em; border-radius: 50%; background: var(--gold); vertical-align: middle; }
+nav .row.stamp { opacity: .72; }
+nav .row.stamp .v b { color: var(--red); transform: rotate(-6deg); display: inline-block; border: .12em solid currentColor; padding: 0 .35em; border-radius: .25em; }
