@@ -32,6 +32,14 @@ export const PAL = {
   juniper: 0x22382c,     // low juniper scrub
   earth: 0x6c574c,       // thin snow over ground below ~2000 m
   canopy: 0xe0692b,      // orange sponsor canopy at the lift stations
+  // the real Zailiysky Alatau backdrop (src/world/Alatau.js)
+  alpineSpruce: 0x1c3a33, // Tian Shan spruce forest on the north slopes, seen from afar
+  foothill: 0x8a7458,    // dry grass and orchards under thin snow, Almaty foothills
+  cityGlow: 0xff9d57,    // sodium haze over Almaty at night
+  sodium: 0xffb067,      // street lights
+  ledWhite: 0xd8ecff,    // new LED street lights and the floodlit runs
+  damStone: 0x8d8479,    // the Medeu dam terraces
+  piste: 0xe9e4da,       // groomed piste seen from the lifts
 
   // wood & buildings
   wood: 0x8a5a3b,

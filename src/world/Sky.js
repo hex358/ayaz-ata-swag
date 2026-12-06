@@ -5,12 +5,15 @@ import * as THREE from 'three';
 import { Sky as PreethamSky } from 'three/addons/objects/Sky.js';
 import { PAL } from './palette.js';
 import { mulberry32, vnoise } from './Track.js';
+import { SKY, ALATAU } from './Alatau.js';
 
 const C = (h) => new THREE.Color(h);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
-const SUN_AZ = new THREE.Vector3(-0.58, 0, -0.81).normalize(); // low in the west, ahead-left of the run
+// the real December sunset over Shymbulak (azimuth ~238°, south-west) in game space: left of the run, so the low
+// sun lights the peaks on the right warm and leaves the view down the valley clear (Alatau.js maps the bearings)
+const SUN_AZ = new THREE.Vector3(-0.97, 0, -0.24).normalize();
 const MOON_DIR = new THREE.Vector3(0.3, 0.62, -0.72).normalize();
 const _sunUp = new THREE.Vector3();
 
@@ -266,6 +269,12 @@ export class Sky {
       this.fogColor.setRGB(lerp(0.07, 0.62, dusk), lerp(0.09, 0.52, dusk), lerp(0.17, 0.55, dusk));
     }
     if (this._coneMat) { this._coneMat.uniforms.uHaze.value.copy(this.fogColor); this._coneMat.uniforms.uLight.value.copy(this.lightDir); }
+    // the real Alatau backdrop (Alatau.js) shares this light
+    SKY.uLightDir.value.copy(this.lightDir);
+    SKY.uLightCol.value.copy(this.lightColor).multiplyScalar(dk ? 1.25 : lerp(0.45, 1.3, dusk));
+    SKY.uAmb.value.copy(this.skyLight).multiplyScalar(dk ? 0.75 : 0.65);
+    SKY.uHaze.value.copy(this.fogColor);
+    SKY.uNight.value = nk; SKY.uDay.value = dk;
     for (const m of this.ridgeMats) {
       m.uniforms.uLightDir.value.copy(this.lightDir);
       m.uniforms.uLightCol.value.copy(this.lightColor).multiplyScalar(dk ? 1.3 : lerp(0.45, 1.35, dusk));
@@ -318,6 +327,11 @@ export class Sky {
     this.uniforms.uTime.value += dt;
     this.atmo.material.uniforms.time.value += dt;
     this.group.position.set(camera.position.x, camera.position.y, camera.position.z);
+    // Shymbulak: once the real mountains are in (Alatau.js), the painted ranges, valley and city step aside
+    if (this.backdrop === 'alatau') {
+      const painted = ALATAU.live === 0;
+      if (this.far.visible !== painted) this.far.visible = this.near.visible = this.valley.visible = this.city.visible = painted;
+    }
     const lift = -60 + progress * 120;
     this.far.position.y = lift;
     this.near.position.y = lift - 20;
