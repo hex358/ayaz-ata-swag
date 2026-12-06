@@ -30,10 +30,13 @@ export function unlock(flag) {
 }
 
 // ---------------------------------------------------------------- story plans
-// Hand-placed per map along the story spine (docs/FEATURES.md §B).
+// Quest data per map, hand-placed along the story spine (docs/FEATURES.md §B). Every quest
+// belongs to a resident of the map: Apa (house 1), Erzhan (yurt 2), Serik the miner (house 3),
+// Aigerim and her sister Zhanar (house 4), coach Nurlan (yurt 5). The run length is not in here:
+// a run profile (QUEST_RUNS below) picks what fits the run.
 const STORY = {
   shymbulak(m) {
-    const K = { s: 5180, u: 0, w: 8, L: 8, H: 2.8 }; // the kids' kicker on the last pitch
+    const K = { s: 5180, u: 0, w: 8, L: 8, H: 2.8 }; // coach Nurlan's kicker below his yurt (5050)
     return [
       { kind: 'hunt', variant: 'golden', hookS: 170, gateS: 5620, items: [
         { s: 455, u: -2, lift: 6.4 },              // high over the big tutorial kicker
@@ -42,44 +45,81 @@ const STORY = {
         { s: 3900, u: m.edge(3900, -1, 2.5) },     // edge of the gondola road
         m.overKicker(K, 0.5),                       // high over the kids' kicker
       ] },
+      // Apa (house 1) wants pictures of the mountains for her grandchildren
       { kind: 'photo', giver: { s: 705, u: 16 }, views: [[850, -24], [1060, 22], [1275, -20]] },
-      { kind: 'lanterns', hookS: 1700, items: m.zigzag(1850, 130, 8) },
-      { kind: 'tea', giver: { s: 2910, side: -1 }, taker: { s: 3448, side: -1 }, chain: 'race' }, // the express arrows lead into Zhanar's race
-      { kind: 'race', s0: 3512, u: m.expressU(3512, -1), side: -1, s1: 4300, cut: [3820, 3960, 1] },
+      // Erzhan (yurt 2): the wind blew out his grandfather's lanterns along the Aziada
+      { kind: 'lanterns', hookS: 1700, who: 'npc_erzhan', npc: 'boy', hook: 'q_lanterns_hook', items: m.zigzag(1850, 130, 8) },
+      // Serik the miner (house 3) brewed tea for Bolat at the gondola; the express arrows lead into the race
+      { kind: 'tea', giver: { s: 3188, side: 1 }, taker: { s: 3448, side: -1 }, chain: 'race' },
+      // Zhanar, Aigerim's sister: «race me home» (house 4)
+      { kind: 'race', s0: 3512, u: m.expressU(3512, -1), side: -1, s1: 4128, ownGate: true, hook: 'home', cut: [3820, 3960, 1] },
+      // coach Nurlan's students at his kicker (yurt 5)
       { kind: 'kids', marker: 5120, kicker: K, kidsS: 5228, kidsSide: -1, trick: 'back' },
     ];
   },
   burabay(m) {
     const K = { s: 3420, u: 0, w: 7, L: 7.5, H: 2.4 };
     return [
-      { kind: 'hunt', variant: 'stones', hookS: 2880, gateS: 4060, kickers: [K], items: [
+      { kind: 'hunt', variant: 'stones', hookS: 2960, gateS: 4060, kickers: [K], items: [
         { s: 3010, u: m.edge(3010, -1, 2.5) },
         m.overKicker(K, 0.3),
-        { s: 3880, u: m.edge(3880, 1, 2.5) },
+        { s: 3900, u: m.edge(3900, 1, 2.5) },
       ] },
       { kind: 'photo', giver: { s: 590, u: m.edge(590, 1, 5) }, views: [[705, m.edge(705, -1, 4)], [860, m.edge(860, 1, 4)], [1025, m.edge(1025, -1, 4)]] },
-      { kind: 'slalom', s0: 1232, side: 1, first: 1268 },
-      { kind: 'lanterns', hookS: 1440, items: m.zigzag(1505, 70, 8) },
-      { kind: 'tea', giver: { s: 2125, side: -1 }, taker: { s: 2828, side: -1 } },
-      { kind: 'race', s0: 3305, u: 0, side: 1, s1: 3960, ownGate: true, cut: [3600, 3700, -1] },
+      { kind: 'lanterns', hookS: 1180, who: 'npc_erzhan', npc: 'boy', hook: 'q_lanterns_hook', items: m.zigzag(1240, 68, 8) },
+      { kind: 'tea', giver: { s: 2118, side: 1 }, taker: { s: 2828, side: -1 } },
+      // from Aigerim's house (2873) to coach Nurlan's yurt (3570)
+      { kind: 'race', s0: 2908, u: 0, side: -1, s1: 3535, ownGate: true, hook: 'coach', cut: [3150, 3250, 1] },
+      { kind: 'slalom', s0: 3612, side: 1, first: 3647 },
     ];
   },
   karaganda(m) {
-    const K = { s: 1135, u: 0, w: 8, L: 8, H: 2.6 };
+    const K = { s: 1135, u: 0, w: 8, L: 8, H: 2.6 }; // the kicker below Erzhan's yurt (994)
     return [
       { kind: 'hunt', variant: 'coal', hookS: 180, gateS: 3460, items: [
         { s: 700, u: m.edge(700, -1, 2.2) }, { s: 1620, u: m.edge(1620, 1, 2.2) }, { s: 2960, u: m.edge(2960, -1, 2.2) },
       ] },
       { kind: 'photo', giver: { s: 505, u: m.edge(505, 1, 5) }, views: [[575, m.edge(575, -1, 4)], [735, m.edge(735, 1, 4)], [880, m.edge(880, -1, 4)]] },
+      // Erzhan and Aigerim bet at the kicker below his yurt
       { kind: 'kids', marker: 1085, kicker: K, kidsS: 1196, kidsSide: 1, trick: 'spin360' },
-      { kind: 'lanterns', hookS: 1215, items: m.zigzag(1275, 60, 8) },
-      { kind: 'tea', giver: { s: 1830, side: -1 }, taker: { s: 2420, side: -1 } },
-      { kind: 'slalom', s0: 2630, side: 1, first: 2665 },
+      // Serik the miner: light the miners' lamps on the road to his house (1786), then take his tea to Erlan
+      { kind: 'lanterns', hookS: 1215, who: 'npc_miner', npc: 'miner', hook: 'q_lanterns_hook_miner', items: m.zigzag(1275, 60, 8) },
+      { kind: 'tea', giver: { s: 1818, side: 1 }, taker: { s: 2420, side: -1 } },
+      { kind: 'slalom', s0: 3095, side: 1, first: 3130 },  // coach Nurlan's yurt (3060)
     ];
   },
 };
 const HUNT_OF = { shymbulak: 'golden', burabay: 'stones', karaganda: 'coal' };
 const FREE_KINDS = ['photo', 'lanterns', 'race', 'kids', 'slalom', 'tea'];
+
+/**
+ * Run profiles: which part of a map's quest data a run gets. The long night has all of it;
+ * a run of three minutes or less gets at most two quick quests that lie on its line, no hunt.
+ */
+export const QUEST_RUNS = {
+  long: { max: Infinity, hunt: true },
+  short: { max: 2, hunt: false, kinds: ['photo', 'lanterns', 'kids', 'slalom'] },
+};
+/** this run's profile: ?quests=short|long, else by the time budget (180 s or less = short) */
+export function questRunOf(game) {
+  const q = new URLSearchParams(location.search).get('quests');
+  if (QUEST_RUNS[q]) return q;
+  if (game.mode === 'three') return 'short';
+  if (game.mode === 'story' && game.storyTime <= 180) return 'short';
+  return 'long';
+}
+/** where a quest's stretch ends (to see whether it fits on a run's line) */
+function planEnd(d) {
+  switch (d.kind) {
+    case 'photo': return d.views[d.views.length - 1][0];
+    case 'lanterns': return d.items[d.items.length - 1].s;
+    case 'kids': return d.kidsS;
+    case 'slalom': return d.first + 7 * 28;
+    case 'tea': return d.taker.s;
+    case 'race': return d.s1;
+    default: return Math.max(...(d.items || []).map((i) => i.s), d.gateS || 0);
+  }
+}
 
 // ---------------------------------------------------------------- base
 class Quest {
