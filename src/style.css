@@ -267,3 +267,14 @@ p.seed { margin: .2em 0 0; font-size: .72em; letter-spacing: .06em; opacity: .85
 nav .row.road > span:first-child::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-left: .5em; border-radius: 50%; background: var(--gold); vertical-align: middle; }
 nav .row.stamp { opacity: .72; }
 nav .row.stamp .v b { color: var(--red); transform: rotate(-6deg); display: inline-block; border: .12em solid currentColor; padding: 0 .35em; border-radius: .25em; }
+
+/* Phone menus keep every row reachable by a finger, including the new track row. */
+nav .row:focus-visible, #tabs button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+@media (pointer: coarse), (max-width: 600px) {
+  .dock { max-height: calc(78dvh - env(safe-area-inset-bottom)); overflow-y: auto; overflow-x: hidden; padding: 5px; touch-action: pan-y; }
+  nav .row, #tabs button { min-height: 44px; }
+  nav .v { font-size: .85em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}

@@ -54,6 +54,9 @@ try {
  await p.setViewport({width:375,height:812,isMobile:true,hasTouch:true});
  await p.goto(base,{waitUntil:'load'});await p.waitForFunction(()=>!!window.__game);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await new Promise(r=>setTimeout(r,900));
+ const targets=await p.evaluate(()=>[...document.querySelectorAll('#menu .row,#tabs button')].map(e=>{const r=e.getBoundingClientRect();return {h:r.height,x:r.x,right:r.right};}));
+ assert.ok(targets.every(r=>r.h>=44 && r.x>=0 && r.right<=375),'phone targets are visible and at least 44px');
  await p.screenshot({path:'shots/phone-title.png'});
  assert.deepEqual(errors,[]); console.log('SMOKE PASS: 3 complete seeded runs, replay determinism, reward guard, mobile width, no page errors');
 } finally {await browser.close();if(server) await new Promise(r=>server.close(r));}
