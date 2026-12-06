@@ -42,6 +42,26 @@ export const PAL = {
   stone: 0x9a948c,
   felt: 0xe9dcc3,        // yurt felt (kiiz)
   feltOrnament: 0xb8413a,
+  // Burabay log cabins (docs/MAPS.md B.6: pine trunks, granite)
+  logDark: 0x4f3626,     // weathered round logs
+  logEnd: 0xa9825a,      // sawn log ends at the corners
+  moss: 0x6f6a4e,        // moss caulking between the logs
+  whitewash: 0xd3c8b2,   // the lime-washed stove
+  // Karaganda: Soviet flat and panel blocks (docs/MAPS.md C.5)
+  wallpaper: 0xe2c995,   // warm beige wallpaper
+  wallpaperInk: 0xb08a52,
+  carpetRed: 0x8e2b2b,   // the wall carpet field
+  carpetNavy: 0x23304f,
+  parquet: 0x9b6a3f,
+  sofa: 0x7a6a3a,        // mustard-olive upholstery
+  tvScreen: 0x16294a,    // a CRT showing a night sky
+  champagne: 0x1f3a2a,   // the green bottle
+  olivier: 0xf1e3b0,     // Olivier salad
+  panelGrey: 0xb4b2ab,   // 5- and 9-storey panel blocks
+  panelBeige: 0xc4b598,
+  stalinka: 0xc79f5e,    // ochre Stalin-era blocks
+  panelSeam: 0x8b877e,
+  unlit: 0x000000,       // "off" in emissive masks (dark windows, walls)
 
   // light
   windowGlow: 0xffc56b,

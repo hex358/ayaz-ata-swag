@@ -82,6 +82,7 @@ export const MAPS = {
       tall: [4753, 5007],  // the long span over the gully
     },
     finish: 'medeu',
+    interior: 'chalet',    // house visits: an alpine chalet room
     checkpoints: [[400, 'gate_talgar'], [1600, 'gate_aziada'], [2900, 'gate_professor'], [3450, 'gate_base'], [4300, 'gate_gondola']],
     signs: [[4700, -12, 'sign_gully'], [4290, 13, 'sign_bench']],
     // story spine: houses [s, side], quest items [s, u], radio cues
@@ -112,10 +113,13 @@ export const MAPS = {
     time: 300,   // bot used 169 s on the new physics
     music: 'calm',
     terrain: { grade: 0.17, gradeVar: 0.05, width: 18, widthVar: 4, bankH: 6, bankK: 260, bankLin: 0.1, curve: 1.25, rough: 0.6 },
-    trees: { kind: 'pine', density: 1.1, startS: 0 },
+    // Scots pine with white birches mixed in, more of them at the forest edge (MAPS.md B.3/B.5)
+    trees: { kind: 'pine', density: 1.1, startS: 0, mix: 'birch', mixK: 0.3 },
     backdrop: 'kokshetau',
     gondola: false,
     finish: 'lake',
+    houseStyle: 'log',     // dark round-log cabins with snowy roofs instead of alpine chalets
+    interior: 'log',       // log cabin room: stove, pine branches, a window onto the pines and the lake
     checkpoints: [[1100, 'gate_bur1'], [2300, 'gate_bur2'], [3300, 'gate_bur3']],
     signs: [[700, -13, 'sign_burabay'], [3450, 12, 'sign_okzhetpes']],
   },
@@ -131,6 +135,8 @@ export const MAPS = {
     gondola: false,
     headframes: true,
     finish: 'park',
+    interior: 'flat',      // a Soviet-era flat at New Year (yurts keep their own room)
+    city: { from: 900 },   // panel blocks with lit windows along the last 900 m and behind the park
     checkpoints: [[900, 'gate_kar1'], [1900, 'gate_kar2'], [2800, 'gate_kar3']],
     signs: [[650, 12, 'sign_karaganda'], [1500, -13, 'sign_shakhter'], [2450, 12, 'sign_coal']],
   },

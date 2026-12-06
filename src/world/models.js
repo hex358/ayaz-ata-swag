@@ -179,6 +179,7 @@ const baked = (key, name, build) => instantiate(bake(key, build), name);
 // ---------------------------------------------------------------------------
 const FONT = '"Nunito Variable", "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif';
 const css = (c) => '#' + new THREE.Color(c).getHexString();
+const rgba = (c, a) => { const h = new THREE.Color(c).getHex(); return `rgba(${(h >> 16) & 255},${(h >> 8) & 255},${h & 255},${a})`; };
 const TEXMAT = new Map();
 /** White Lambert carrying a canvas map; cached by key. */
 function texMat(key, w, h, draw, setup, opts = {}) {
@@ -1759,6 +1760,831 @@ function yurtRoom() {
   };
 }
 
+// ===========================================================================
+// BURABAY LOG CABIN: dark round logs with notched corners, a thick snow roof,
+// carved window trims (nalichniki), a little porch. Front door faces +Z.
+// ===========================================================================
+/** glowing window inside a carved trim: side boards, a pointed pediment, a sill board */
+function nalichnikInto(parent, x, y, z, ry, trim, size = 0.8) {
+  windowInto(parent, x, y, z, ry, trim, size);
+  const w = grp(parent, x, y, z);
+  w.rotation.y = ry;
+  const m = mat(trim), s = size / 2;
+  for (const sx of [-1, 1]) add(w, box(0.12, size + 0.46, 0.05), m, [sx * (s + 0.16), 0, 0.08]);
+  add(w, box(size + 0.62, 0.1, 0.06), m, [0, s + 0.2, 0.08]);
+  add(w, tri(size + 0.7, 0.3, 0.05), m, [0, s + 0.25, 0.08]);
+  add(w, octa(0.06), mat(PAL.giftRed), [0, s + 0.37, 0.12], null, [1.4, 1, 0.6]);
+  add(w, box(size + 0.5, 0.08, 0.06), m, [0, -s - 0.26, 0.06]);
+  for (const sx of [-1, 0, 1]) add(w, octa(0.05), m, [sx * 0.22, -s - 0.34, 0.06], null, [1, 1.3, 0.5]);
+  return w;
+}
+
+export function createLogCabin({ roof = 'red', garland = true } = {}) {
+  const key = `logcabin${roof}${garland}`;
+  return baked(key, 'LogCabin', () => {
+    const g = new THREE.Group();
+    const W = 5.6, D = 4.8, F = 0.3, R = 0.2, rows = 6, rise = 2.5;
+    const wallTop = F + rows * 2 * R + R; // side logs sit half a log higher (notched corners)
+    const trim = roof === 'green' ? PAL.fur : PAL.chapan;
+    const logA = mat(PAL.logDark), logB = mat(PAL.woodDark), endM = mat(PAL.logEnd), moss = mat(PAL.moss), snow = mat(PAL.snow);
+    add(g, box(W + 0.2, F + 0.1, D + 0.2), mat(PAL.stone), [0, (F + 0.1) / 2 - 0.1, 0]);
+    const logX = cyl(R, R, W + 0.8, 9), logZ = cyl(R, R, D + 0.8, 9), cap = cyl(R * 0.9, R * 0.9, 0.04, 9);
+    for (let i = 0; i < rows; i++) {
+      const yA = F + R + i * 2 * R, yB = yA + R;
+      for (const s of [-1, 1]) {
+        add(g, logX, i % 2 ? logB : logA, [0, yA, s * D / 2], [0, 0, HALF_PI]);
+        add(g, logZ, i % 2 ? logA : logB, [s * W / 2, yB, 0], [HALF_PI, 0, 0]);
+        for (const e of [-1, 1]) {
+          add(g, cap, endM, [e * (W / 2 + 0.41), yA, s * D / 2], [0, 0, HALF_PI]);
+          add(g, cap, endM, [s * W / 2, yB, e * (D / 2 + 0.41)], [HALF_PI, 0, 0]);
+        }
+        add(g, box(W - 0.3, 0.05, 0.05), moss, [0, yA + R * 0.98, s * (D / 2 + R * 0.72)]);
+        add(g, box(0.05, 0.05, D - 0.3), moss, [s * (W / 2 + R * 0.72), yB + R * 0.98, 0]);
+      }
+    }
+    // board gables, roof of dark planks under a thick snow blanket
+    const gy = F + rows * 2 * R;
+    for (const s of [-1, 1]) add(g, tri(W + 0.2, rise + R, 0.24), logB, [0, gy, s * D / 2]);
+    const roofMat = mat(PAL.woodDark);
+    const RF = gableRoofInto(g, { halfSpan: W / 2 + 0.1, wallTop, rise, depth: D + 1.2, overhang: 0.6, th: 0.2, roofMat, icicles: 6 });
+    for (const s of [-1, 1]) {
+      const Lr = Math.hypot(RF.Xe, RF.ridgeY - RF.Ye);
+      const cx = s * RF.Xe / 2, cy = (RF.ridgeY + RF.Ye) / 2;
+      const nx = Math.sin(RF.a), ny = Math.cos(RF.a);
+      add(g, box(Lr + 0.05, 0.34, D + 1.3), snow, [cx + s * nx * 0.5, cy + ny * 0.5, 0], [0, 0, -s * RF.a]);
+    }
+    add(g, cyl(0.3, 0.3, D + 1.3, 7), snow, [0, RF.ridgeY + 0.5, 0], [HALF_PI, 0, 0]);
+    // gable window
+    const fz = D / 2 + R + 0.03;
+    add(g, box(0.62, 0.5, 0.06), glow(PAL.windowGlow, 1.5), [0, gy + 1.0, D / 2 + 0.13]);
+    add(g, box(0.06, 0.56, 0.07), mat(trim), [0, gy + 1.0, D / 2 + 0.16]);
+    add(g, box(0.74, 0.07, 0.08), mat(trim), [0, gy + 0.72, D / 2 + 0.16]);
+    add(g, tri(0.9, 0.22, 0.06), mat(trim), [0, gy + 1.28, D / 2 + 0.16]);
+    // windows with carved trims; shutters in the trim colour
+    for (const s of [-1, 1]) nalichnikInto(g, s * 1.75, 1.45, fz, 0, trim, 0.78);
+    for (const s of [-1, 1]) nalichnikInto(g, s * (W / 2 + R + 0.03), 1.5, 0, s * HALF_PI, trim, 0.78);
+    nalichnikInto(g, 0, 1.45, -fz, Math.PI, trim, 0.78);
+    // plank door with a warm glow around it and a wreath
+    add(g, box(1.0, 1.85, 0.1), logB, [0, F + 0.93, fz]);
+    for (let i = -1; i <= 1; i++) add(g, box(0.03, 1.8, 0.03), mat(PAL.logDark), [i * 0.25, F + 0.93, fz + 0.06]);
+    for (const s of [-1, 1]) add(g, box(0.08, 1.95, 0.08), glow(PAL.windowGlow, 1.6), [s * 0.54, F + 0.97, fz]);
+    add(g, box(1.16, 0.08, 0.08), glow(PAL.windowGlow, 1.6), [0, F + 1.94, fz]);
+    add(g, torus(0.2, 0.075, 3, 8), mat(PAL.spruce), [0, 1.65, fz + 0.1]);
+    add(g, octa(0.06), mat(PAL.giftRed), [0, 1.47, fz + 0.14], null, [1.6, 1, 0.6]);
+    // porch: deck, steps, two posts, a small snowy canopy
+    add(g, box(2.4, 0.3, 1.3), mat(PAL.wood), [0, 0.15, fz + 0.65]);
+    add(g, box(1.4, 0.14, 0.4), mat(PAL.wood), [0, 0.07, fz + 1.45]);
+    for (const s of [-1, 1]) add(g, box(0.14, 2.3, 0.14), logB, [s * 1.05, 1.15, fz + 1.18]);
+    const pr = grp(g, 0, 2.42, fz + 0.65);
+    for (const s of [-1, 1]) {
+      const sl = grp(pr, s * 0.62, 0, 0);
+      sl.rotation.z = -s * 0.5;
+      add(sl, box(1.4, 0.1, 1.6), roofMat, [0, 0, 0]);
+      add(sl, box(1.36, 0.2, 1.62), snow, [0, 0.15, 0]);
+    }
+    add(g, box(0.16, 0.22, 0.16), glow(PAL.lantern, 2.2), [0.8, 2.0, fz + 0.12]);
+    // brick chimney with a snow cap
+    add(g, box(0.6, 2.0, 0.6), mat(PAL.roofRed), [1.2, RF.ridgeY - 0.5, -0.8]);
+    add(g, box(0.74, 0.22, 0.74), snow, [1.2, RF.ridgeY + 0.6, -0.8]);
+    // stacked firewood by the side wall, snow drifts at the corners
+    add(g, box(0.55, 1.0, 2.2), mat(PAL.logEnd), [-(W / 2 + 0.75), 0.5, -0.4]);
+    for (let i = 0; i < 6; i++) add(g, cyl(0.1, 0.1, 0.06, 7), mat(PAL.trunk), [-(W / 2 + 1.04), 0.18 + (i % 3) * 0.3, -1.1 + Math.floor(i / 3) * 0.9 + (i % 2) * 0.25], [0, 0, HALF_PI]);
+    add(g, box(0.62, 0.16, 2.3), snow, [-(W / 2 + 0.75), 1.06, -0.4]);
+    for (const [x, z, sc] of [[-3.1, 2.4, 1.3], [3.2, 2.2, 1.1], [3.1, -2.6, 1.4], [-2.6, -2.8, 1.0]]) add(g, sph(0.6, 7, 4), snow, [x, 0, z], null, [sc, 0.45, sc * 0.8]);
+    if (garland) {
+      const ez = D / 2 + 0.75;
+      lightsInto(g, [
+        new THREE.Vector3(-RF.Xe + 0.1, RF.Ye - 0.04, ez),
+        new THREE.Vector3(0, RF.ridgeY - 0.06, ez),
+        new THREE.Vector3(RF.Xe - 0.1, RF.Ye - 0.04, ez),
+      ], { sag: 0.035, spacing: 0.42 });
+      lightsInto(g, [
+        new THREE.Vector3(-1.05, 2.3, fz + 1.26), new THREE.Vector3(1.05, 2.3, fz + 1.26),
+      ], { sag: 0.1, spacing: 0.3, offset: 2 });
+    }
+    return g;
+  });
+}
+
+// ===========================================================================
+// ROOM TEXTURES: wallpaper, parquet, the wall carpet, window views, a rag rug.
+// ===========================================================================
+function tiled(key, size, rx, ry, draw) {
+  return texMat(key, size, size, draw, (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); });
+}
+/** cream wallpaper: soft stripes and small four-petal flowers (one tile = 0.8 m) */
+function wallpaperMat(key, w, h) {
+  return tiled('wallpaper' + key, 256, w / 0.8, h / 0.8, (ctx, W) => {
+    ctx.fillStyle = css(PAL.wallpaper); ctx.fillRect(0, 0, W, W);
+    ctx.fillStyle = css(PAL.wallpaperInk);
+    ctx.globalAlpha = 0.28;
+    for (const x of [0, 128]) { ctx.fillRect(x + 54, 0, 20, W); ctx.fillRect(x + 50, 0, 2, W); ctx.fillRect(x + 76, 0, 2, W); }
+    ctx.globalAlpha = 0.75;
+    const flower = (x, y, r) => {
+      for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.75, r * 0.45, a, 0, TAU); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(x, y, r * 0.35, 0, TAU); ctx.fill();
+    };
+    flower(0, 0, 9); flower(256, 0, 9); flower(0, 256, 9); flower(256, 256, 9);
+    flower(128, 128, 9); flower(0, 128, 6); flower(256, 128, 6); flower(128, 0, 6); flower(128, 256, 6);
+    ctx.globalAlpha = 0.5;
+    for (const [x, y] of [[64, 64], [192, 192], [64, 192], [192, 64]]) {
+      ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 4, y); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+/** square-block parquet (one tile = 1 m): planks change direction square by square */
+function parquetMat(w, h) {
+  return tiled('parquet', 256, w, h, (ctx) => {
+    const r = rng(19);
+    ctx.fillStyle = css(PAL.parquet); ctx.fillRect(0, 0, 256, 256);
+    for (let by = 0; by < 2; by++) for (let bx = 0; bx < 2; bx++) {
+      const vert = (bx + by) % 2 === 0;
+      for (let k = 0; k < 4; k++) {
+        const x = bx * 128 + (vert ? k * 32 : 0), y = by * 128 + (vert ? 0 : k * 32);
+        const pw = vert ? 32 : 128, ph = vert ? 128 : 32;
+        ctx.fillStyle = css(r() < 0.5 ? PAL.woodLight : PAL.woodDark);
+        ctx.globalAlpha = 0.1 + r() * 0.16; ctx.fillRect(x, y, pw, ph);
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = css(PAL.woodDark); ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, pw - 2, ph - 2);
+        ctx.globalAlpha = 0.12; ctx.lineWidth = 1;
+        for (let q = 0; q < 3; q++) { ctx.beginPath(); if (vert) { const gx = x + 6 + r() * 20; ctx.moveTo(gx, y); ctx.lineTo(gx + 2, y + ph); } else { const gy = y + 6 + r() * 20; ctx.moveTo(x, gy); ctx.lineTo(x + pw, gy + 2); } ctx.stroke(); }
+      }
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+/** the wall carpet: deep red field, navy borders, a big stepped medallion, rosettes, fringe */
+function wallCarpetMat() {
+  return texMat('wallCarpet', 512, 320, (ctx, w, h) => {
+    const red = css(PAL.carpetRed), navy = css(PAL.carpetNavy), cream = css(PAL.felt), gold = css(PAL.ornament);
+    ctx.fillStyle = cream; ctx.fillRect(0, 0, w, h);
+    // fringe on the short ends
+    ctx.strokeStyle = cream; ctx.lineWidth = 2;
+    const fx0 = 14, fx1 = w - 14;
+    ctx.fillStyle = navy; ctx.fillRect(fx0, 0, fx1 - fx0, h);
+    ctx.fillStyle = red; ctx.fillRect(fx0 + 12, 12, fx1 - fx0 - 24, h - 24);
+    // border band with small diamonds
+    ctx.fillStyle = navy; ctx.fillRect(fx0 + 22, 22, fx1 - fx0 - 44, h - 44);
+    ctx.fillStyle = gold;
+    for (let x = fx0 + 34; x < fx1 - 26; x += 22) for (const y of [27, h - 27]) { ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); }
+    for (let y = 46; y < h - 40; y += 22) for (const x of [fx0 + 27, fx1 - 27]) { ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = cream; ctx.fillRect(fx0 + 36, 36, fx1 - fx0 - 72, h - 72);
+    ctx.fillStyle = red; ctx.fillRect(fx0 + 40, 40, fx1 - fx0 - 80, h - 80);
+    const cx = w / 2, cy = h / 2;
+    // stepped (Caucasian) medallion
+    const lozenge = (rx, ry, steps, fill) => {
+      ctx.fillStyle = fill; ctx.beginPath();
+      const pts = [];
+      for (let i = 0; i <= steps; i++) { const f = i / steps; pts.push([cx + rx * f, cy - ry * (1 - f)]); }
+      const path = [];
+      for (let i = 0; i < steps; i++) { path.push(pts[i], [pts[i + 1][0], pts[i][1]]); }
+      path.push([cx + rx, cy]);
+      const full = [...path, ...path.slice().reverse().map(([x, y]) => [x, 2 * cy - y]), ...path.map(([x, y]) => [2 * cx - x, 2 * cy - y]), ...path.slice().reverse().map(([x, y]) => [2 * cx - x, y])];
+      full.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath(); ctx.fill();
+    };
+    lozenge(150, 105, 6, cream);
+    lozenge(140, 96, 6, navy);
+    lozenge(100, 68, 5, red);
+    lozenge(62, 42, 4, gold);
+    lozenge(36, 24, 3, navy);
+    // corner quarter medallions
+    for (const [x, y] of [[fx0 + 40, 40], [fx1 - 40, 40], [fx0 + 40, h - 40], [fx1 - 40, h - 40]]) {
+      ctx.fillStyle = navy; ctx.beginPath(); ctx.arc(x, y, 46, 0, TAU); ctx.fill();
+      ctx.fillStyle = gold; ctx.beginPath(); ctx.arc(x, y, 30, 0, TAU); ctx.fill();
+      ctx.fillStyle = red; ctx.beginPath(); ctx.arc(x, y, 18, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = cream; ctx.fillRect(0, 0, fx0, h); ctx.fillRect(fx1, 0, w - fx1, h);
+    // rosettes scattered on the field
+    const rose = (x, y, r, c) => { ctx.fillStyle = c; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.42, 0, TAU); ctx.fill(); } ctx.fillStyle = navy; ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, TAU); ctx.fill(); };
+    for (const [x, y] of [[cx - 175, cy], [cx + 175, cy], [cx, 62], [cx, h - 62], [cx - 120, 70], [cx + 120, 70], [cx - 120, h - 70], [cx + 120, h - 70]]) rose(x, y, 8, gold);
+    // fringe threads + woollen speckle
+    ctx.strokeStyle = cream; ctx.globalAlpha = 0.8;
+    for (let y = 4; y < h; y += 5) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(fx0, y); ctx.moveTo(fx1, y); ctx.lineTo(w, y); ctx.stroke(); }
+    const r = rng(5);
+    ctx.fillStyle = navy;
+    for (let i = 0; i < 900; i++) { ctx.globalAlpha = 0.06; ctx.fillRect(fx0 + r() * (fx1 - fx0), r() * h, 2, 2); }
+    ctx.globalAlpha = 1;
+  });
+}
+/** glowing canvas (MeshBasic, picked up by bloom): window views, the TV */
+function glowTexMat(key, w, h, draw, k = 1.2) {
+  if (TEXMAT.has(key)) return TEXMAT.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  draw(canvas.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  m.color.setScalar(k);
+  TEXMAT.set(key, m);
+  return m;
+}
+function skyGradient(ctx, w, h, top, bottom) {
+  const gr = ctx.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, css(top)); gr.addColorStop(1, css(bottom));
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+}
+function snowfall(ctx, w, h, n, seed) {
+  const r = rng(seed);
+  ctx.fillStyle = css(PAL.fur);
+  for (let i = 0; i < n; i++) { ctx.globalAlpha = 0.35 + r() * 0.6; ctx.beginPath(); ctx.arc(r() * w, r() * h, 0.8 + r() * 1.8, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+/** paper snowflake stuck to the glass, a Soviet New Year classic */
+function paperFlake(ctx, x, y, R) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = css(PAL.fur); ctx.lineCap = 'round';
+  for (let k = 0; k < 6; k++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.lineWidth = R * 0.16; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -R); ctx.stroke();
+    ctx.lineWidth = R * 0.1;
+    for (const f of [0.45, 0.72]) { ctx.beginPath(); ctx.moveTo(0, -R * f); ctx.lineTo(R * 0.25, -R * (f + 0.18)); ctx.moveTo(0, -R * f); ctx.lineTo(-R * 0.25, -R * (f + 0.18)); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+/** Karaganda flat window: panel blocks across the yard, lit windows, snow, a street lamp */
+function flatViewMat() {
+  return glowTexMat('viewFlat', 256, 288, (ctx, w, h) => {
+    skyGradient(ctx, w, h, PAL.skyNightTop, PAL.skyMid);
+    const r = rng(1934);
+    const block = (x, y, bw, floors, cols) => {
+      ctx.fillStyle = css(PAL.carpetNavy); ctx.fillRect(x, y, bw, h - y);
+      ctx.fillStyle = css(PAL.snow); ctx.fillRect(x - 2, y - 4, bw + 4, 5);
+      const cw = bw / cols, fh = (h - 40 - y) / floors;
+      for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
+        const lit = r() < 0.62;
+        if (!lit) continue;
+        ctx.fillStyle = css(r() < 0.75 ? PAL.windowGlow : PAL.lantern);
+        ctx.fillRect(x + c * cw + cw * 0.25, y + 6 + f * fh, cw * 0.5, fh * 0.5);
+        if (r() < 0.08) { for (let q = 0; q < 4; q++) { ctx.fillStyle = css(GARLAND[q]); ctx.fillRect(x + c * cw + cw * (0.2 + q * 0.17), y + 4 + f * fh, 2, 2); } }
+      }
+    };
+    block(-10, 70, 120, 9, 6);
+    block(126, 130, 150, 5, 8);
+    // snowy yard, a street lamp, a little tree with lights
+    ctx.fillStyle = css(PAL.snowShade); ctx.fillRect(0, h - 40, w, 40);
+    ctx.fillStyle = css(PAL.snow); ctx.globalAlpha = 0.6; ctx.fillRect(0, h - 40, w, 6); ctx.globalAlpha = 1;
+    ctx.fillStyle = css(PAL.pole); ctx.fillRect(118, 170, 3, 80);
+    const gl = ctx.createRadialGradient(120, 170, 1, 120, 170, 26);
+    gl.addColorStop(0, css(PAL.windowGlow)); gl.addColorStop(1, css(PAL.skyMid));
+    ctx.globalAlpha = 0.85; ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(120, 170, 26, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = css(PAL.spruceDark); ctx.beginPath(); ctx.moveTo(200, 206); ctx.lineTo(222, 250); ctx.lineTo(178, 250); ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 9; i++) { ctx.fillStyle = css(GARLAND[i % 4]); ctx.fillRect(186 + r() * 28, 214 + r() * 32, 3, 3); }
+    snowfall(ctx, w, h, 90, 7);
+    // frost in the corners and paper snowflakes on the glass
+    ctx.fillStyle = css(PAL.ice); ctx.globalAlpha = 0.35;
+    for (const [x, y] of [[0, h], [w, h]]) { ctx.beginPath(); ctx.arc(x, y, 46, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    paperFlake(ctx, 52, 56, 22); paperFlake(ctx, 196, 92, 16); paperFlake(ctx, 72, 214, 14);
+  }, 1.15);
+}
+/** Burabay cabin window: snowy pines, the frozen lake, the Okzhetpes rock across it, the moon */
+function logViewMat() {
+  return glowTexMat('viewLog', 256, 224, (ctx, w, h) => {
+    skyGradient(ctx, w, h, PAL.skyNightTop, PAL.skyMid);
+    snowfall(ctx, w, h * 0.55, 40, 3);
+    ctx.fillStyle = css(PAL.moon); ctx.beginPath(); ctx.arc(196, 40, 13, 0, TAU); ctx.fill();
+    // the rock across the lake: a blocky pyramid, pines on its lower half
+    ctx.fillStyle = css(PAL.rockDark);
+    ctx.beginPath(); ctx.moveTo(70, 150); ctx.lineTo(102, 92); ctx.lineTo(112, 98); ctx.lineTo(126, 70); ctx.lineTo(140, 86); ctx.lineTo(156, 110); ctx.lineTo(190, 150); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = css(PAL.snowShade); ctx.globalAlpha = 0.7;
+    for (const [x, y] of [[118, 80], [104, 98], [140, 92], [150, 108]]) { ctx.beginPath(); ctx.moveTo(x - 6, y + 4); ctx.lineTo(x, y); ctx.lineTo(x + 6, y + 4); ctx.closePath(); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    // the frozen lake
+    ctx.fillStyle = css(PAL.snowShade); ctx.fillRect(0, 148, w, h - 148);
+    ctx.fillStyle = css(PAL.ice); ctx.globalAlpha = 0.55; ctx.fillRect(0, 150, w, 10); ctx.fillRect(40, 176, 150, 5); ctx.globalAlpha = 1;
+    // Zhumbaktas: stacked slabs on the ice
+    ctx.fillStyle = css(PAL.rockDark);
+    for (let i = 0; i < 4; i++) ctx.fillRect(176 - i * 1.5, 160 - i * 6, 22 - i * 3, 5);
+    // a lit cottage on the far shore
+    ctx.fillStyle = css(PAL.windowGlow); ctx.fillRect(40, 143, 4, 3); ctx.fillRect(48, 143, 4, 3);
+    // tall Scots pines in front: bare trunks, umbrella crowns with snow
+    const pine = (x, y0, hgt, s) => {
+      ctx.fillStyle = css(PAL.trunk); ctx.fillRect(x - 2 * s, y0 - hgt, 4 * s, hgt);
+      ctx.fillStyle = css(PAL.spruceDark);
+      for (const [dx, dy, rr] of [[0, -hgt, 16], [-12, -hgt + 12, 12], [12, -hgt + 10, 13], [0, -hgt + 18, 10]]) { ctx.beginPath(); ctx.ellipse(x + dx * s, y0 + dy, rr * s, rr * 0.55 * s, 0, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = css(PAL.snow);
+      for (const [dx, dy, rr] of [[0, -hgt - 4, 11], [-12, -hgt + 8, 8], [12, -hgt + 6, 9]]) { ctx.beginPath(); ctx.ellipse(x + dx * s, y0 + dy, rr * s, rr * 0.25 * s, 0, 0, TAU); ctx.fill(); }
+    };
+    pine(18, 224, 150, 1.25); pine(238, 224, 170, 1.3); pine(60, 200, 60, 0.6); pine(214, 196, 52, 0.55);
+    ctx.fillStyle = css(PAL.snow); ctx.fillRect(0, 210, w, 14);
+    ctx.fillStyle = css(PAL.ice); ctx.globalAlpha = 0.3;
+    for (const [x, y] of [[0, h], [w, h]]) { ctx.beginPath(); ctx.arc(x, y, 40, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }, 1.1);
+}
+/** striped homespun rag rug (половик) */
+function rugMat() {
+  return texMat('ragRug', 256, 128, (ctx, w, h) => {
+    const cols = [PAL.feltOrnament, PAL.felt, PAL.giftTeal, PAL.felt, PAL.ornament, PAL.felt, PAL.chapan, PAL.felt];
+    const r = rng(23);
+    let x = 0, i = 0;
+    while (x < w) { const sw = 10 + r() * 18; ctx.fillStyle = css(cols[i++ % cols.length]); ctx.fillRect(x, 0, sw + 1, h); x += sw; }
+    ctx.fillStyle = css(PAL.woodDark);
+    for (let k = 0; k < 600; k++) { ctx.globalAlpha = 0.08; ctx.fillRect(r() * w, r() * h, 3, 1); }
+    ctx.globalAlpha = 1;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The old CRT in the Karaganda flat: night sky, snow, a fir, the greeting.
+// One material for the game; the text is redrawn when the language changes.
+// ---------------------------------------------------------------------------
+let TV = null;
+function tvScreen() {
+  if (TV) return TV;
+  const canvas = document.createElement('canvas');
+  canvas.width = 320; canvas.height = 240;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  material.color.setScalar(1.25);
+  let text = '';
+  const draw = () => {
+    const w = 320, h = 240;
+    ctx.fillStyle = css(PAL.pole); ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    roundRect(ctx, 6, 6, w - 12, h - 12, 34); ctx.clip();
+    const gr = ctx.createRadialGradient(w / 2, h * 0.45, 10, w / 2, h / 2, w * 0.65);
+    gr.addColorStop(0, css(PAL.skyMid)); gr.addColorStop(1, css(PAL.tvScreen));
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+    snowfall(ctx, w, h, 50, 31);
+    // a little fir with lights in the corner
+    ctx.fillStyle = css(PAL.spruce);
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(276, 120 + k * 26); ctx.lineTo(300, 160 + k * 26); ctx.lineTo(252, 160 + k * 26); ctx.closePath(); ctx.fill(); }
+    for (let k = 0; k < 8; k++) { ctx.fillStyle = css(GARLAND[k % 4]); ctx.beginPath(); ctx.arc(262 + ((k * 37) % 30), 140 + ((k * 23) % 70), 3, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = css(PAL.garlandA); ctx.beginPath(); ctx.arc(276, 116, 5, 0, TAU); ctx.fill();
+    // the greeting
+    const lines = text.split('\n');
+    let size = 46;
+    const font = (s) => `800 ${s}px ${FONT}`;
+    ctx.font = font(size);
+    while (size > 14 && Math.max(...lines.map((l) => ctx.measureText(l).width)) > 236) { size -= 2; ctx.font = font(size); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = css(PAL.garlandB); ctx.shadowBlur = 14;
+    ctx.fillStyle = css(PAL.uiWarm);
+    const lh = size * 1.1, y0 = 96 - ((lines.length - 1) * lh) / 2;
+    lines.forEach((l, i) => ctx.fillText(l, 136, y0 + i * lh));
+    ctx.shadowBlur = 8; ctx.shadowColor = css(PAL.garlandC);
+    ctx.font = font(30); ctx.fillStyle = css(PAL.garlandC);
+    ctx.fillText('2027', 136, 186);
+    ctx.shadowBlur = 0;
+    // scanlines and a soft vignette: it is an old set
+    ctx.fillStyle = css(PAL.uiNight); ctx.globalAlpha = 0.16;
+    for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+    ctx.globalAlpha = 1;
+    const vg = ctx.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w * 0.62);
+    vg.addColorStop(0, rgba(PAL.uiNight, 0)); vg.addColorStop(1, rgba(PAL.uiNight, 0.65));
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    tex.needsUpdate = true;
+  };
+  TV = {
+    material,
+    setText(s) {
+      if (s === text) return;
+      text = s;
+      draw();
+      // canvas text needs the web font: redraw once it is surely loaded
+      if (document.fonts && document.fonts.load) document.fonts.load('800 40px "Nunito Variable"').then(draw, () => {});
+    },
+  };
+  return TV;
+}
+
+// ===========================================================================
+// KARAGANDA FLAT: a Soviet-era flat at New Year. Wall carpet over the sofa,
+// a sideboard with crystal, a little tree with tinsel, Olivier and tangerines,
+// the old TV with a greeting, a window onto the snowy blocks across the yard.
+// ===========================================================================
+function smallTreeInto(g, tx, tz, { h = 1.55, star = PAL.garlandA, tinsel = true } = {}) {
+  add(g, cyl(0.17, 0.2, 0.28, 8), mat(PAL.fur), [tx, 0.14, tz]);
+  const tiers = [[0.55, 0.5, 0.62], [0.92, 0.41, 0.56], [1.25, 0.31, 0.5], [1.52, 0.19, 0.42]];
+  tiers.forEach(([y, r, hh], i) => add(g, cone(r, hh, 9), mat(i % 2 ? PAL.spruce : PAL.spruceDark), [tx, y * (h / 1.55), tz], [0, i * 0.7, 0]));
+  const env = (y) => Math.max(0.05, 0.5 * (1 - (y - 0.3) / (h - 0.2)));
+  const pts = [];
+  for (let i = 0; i <= 40; i++) {
+    const f = i / 40, y = 0.36 + f * (h - 0.5), a = f * TAU * 3.2;
+    pts.push(new THREE.Vector3(tx + Math.cos(a) * (env(y) + 0.03), y, tz + Math.sin(a) * (env(y) + 0.03)));
+  }
+  if (tinsel) {
+    // silver tinsel: a fuzzy spiral of tiny glints
+    const tin = mat(PAL.silver, { roughness: 0.15, metalness: 0.8 });
+    for (let i = 0; i < 70; i++) {
+      const f = i / 70, y = 0.42 + f * (h - 0.6), a = f * TAU * 2.6 + 1.3;
+      add(g, octa(0.035), i % 7 === 0 ? glow(PAL.silver, 1.4) : tin, [tx + Math.cos(a) * (env(y) + 0.04), y, tz + Math.sin(a) * (env(y) + 0.04)], [i, i * 0.7, 0]);
+    }
+  }
+  lightsInto(g, pts, { sag: 0, spacing: 0.17, bulb: 0.032, cable: 0.005, intensity: 2.3 });
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.3, y = 0.4 + (i % 4) * (h - 0.6) / 4, r = env(y) + 0.02;
+    add(g, sph(0.045, 7, 5), mat(GARLAND[i % 4], { roughness: 0.25, metalness: 0.3 }), [tx + Math.cos(a) * r, y - 0.05, tz + Math.sin(a) * r]);
+  }
+  add(g, starGeo(0.12, 0.05, 0.035), glow(star, 2.6), [tx, h + 0.1, tz]);
+}
+
+function flatRoom() {
+  const group = new THREE.Group();
+  group.name = 'Interior_flat';
+  const W = 7, D = 5.6, zBack = -3.0, H = 2.8, zc = zBack + D / 2;
+  const tv = tvScreen();
+  const stat = baked('room_flat', 'RoomStatic', () => {
+    const g = new THREE.Group();
+    const wd = mat(PAL.woodDark), wood = mat(PAL.wood), white = mat(PAL.fur), paper = mat(PAL.wallpaper);
+    const crystal = mat(PAL.silver, { roughness: 0.06, metalness: 0.65 });
+    const glass = mat(PAL.ice, { transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false });
+    // parquet floor, cream wallpaper, a white ceiling with a cornice
+    add(g, box(W + 0.4, 0.2, D), wd, [0, -0.1, zc]);
+    add(g, plane(W, D), parquetMat(W, D), [0, 0.004, zc], [-HALF_PI, 0, 0]);
+    add(g, box(W + 0.4, H, 0.2), paper, [0, H / 2, zBack - 0.1]);
+    add(g, plane(W, H), wallpaperMat('Back', W, H), [0, H / 2, zBack + 0.002]);
+    for (const s of [-1, 1]) {
+      add(g, box(0.2, H, D), paper, [s * (W / 2 + 0.1), H / 2, zc]);
+      add(g, plane(D, H), wallpaperMat('Side', D, H), [s * (W / 2 - 0.002), H / 2, zc], [0, -s * HALF_PI, 0]);
+      add(g, box(0.34, H + 0.12, 0.16), white, [s * (W / 2 + 0.1), H / 2, zBack + D + 0.02]);
+      add(g, box(0.04, 0.1, D), wd, [s * (W / 2 - 0.02), 0.05, zc]);
+      add(g, box(0.1, 0.1, D), mat(PAL.felt), [s * (W / 2 - 0.05), H - 0.05, zc]);
+    }
+    add(g, box(W + 0.6, 0.12, D + 0.1), white, [0, H + 0.06, zc]);
+    add(g, box(W, 0.1, 0.1), mat(PAL.felt), [0, H - 0.05, zBack + 0.05]);
+    add(g, box(W, 0.1, 0.04), wd, [0, 0.05, zBack + 0.02]);
+
+    // window: a white double frame with a fortochka, frost and paper snowflakes, radiator, gold drapes
+    const wx = -1.95, wy = 1.55, ww = 1.15, wh = 1.4;
+    add(g, plane(ww, wh), flatViewMat(), [wx, wy, zBack + 0.012]);
+    const fr = (w, h, x, y) => add(g, box(w, h, 0.07), white, [wx + x, wy + y, zBack + 0.05]);
+    fr(ww + 0.14, 0.09, 0, wh / 2); fr(ww + 0.14, 0.09, 0, -wh / 2); fr(0.09, wh + 0.1, -ww / 2, 0); fr(0.09, wh + 0.1, ww / 2, 0);
+    fr(0.06, wh, 0, 0); fr(ww, 0.06, 0, wh * 0.2); fr(0.05, wh * 0.3, -ww / 4, wh * 0.35);
+    add(g, box(ww + 0.34, 0.05, 0.3), white, [wx, wy - wh / 2 - 0.07, zBack + 0.15]);
+    for (let i = 0; i < 9; i++) add(g, box(0.07, 0.46, 0.1), mat(PAL.silver), [wx - 0.42 + i * 0.105, 0.44, zBack + 0.1]);
+    add(g, box(0.98, 0.04, 0.05), mat(PAL.silver), [wx, 0.2, zBack + 0.1]);
+    add(g, box(ww + 1.2, 0.05, 0.05), wd, [wx, 2.55, zBack + 0.17]);
+    const drape = mat(PAL.ornament);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) add(g, box(0.13, 2.05, 0.05), drape, [wx + s * (ww / 2 + 0.1 + k * 0.11), 1.5, zBack + 0.19 + (k % 2) * 0.03]);
+    // the little tree by the window: tinsel, glass balls, lights and a red star on top
+    smallTreeInto(g, -2.72, -2.45);
+    for (const [x, z, c, sc] of [[-2.35, -2.1, 'red', 0.42], [-3.0, -2.05, 'teal', 0.36], [-2.55, -1.95, 'gold', 0.3]]) {
+      const gift = buildGift(c); gift.position.set(x, 0, z); gift.rotation.y = x * 3; gift.scale.setScalar(sc); g.add(gift);
+    }
+    // the wall carpet over the sofa (the star of every Soviet living room)
+    add(g, plane(2.5, 1.55), wallCarpetMat(), [0.3, 1.8, zBack + 0.016]);
+    const sz0 = -2.58, sw = 2.2, sofa = mat(PAL.sofa);
+    add(g, box(sw, 0.3, 0.72), sofa, [0.3, 0.27, sz0]);
+    add(g, box(sw - 0.1, 0.12, 0.66), sofa, [0.3, 0.47, sz0 + 0.02]);
+    add(g, box(sw, 0.55, 0.18), sofa, [0.3, 0.72, zBack + 0.13]);
+    for (const s of [-1, 1]) {
+      add(g, box(0.12, 0.6, 0.78), wd, [0.3 + s * (sw / 2 + 0.06), 0.3, sz0]);
+      add(g, box(0.36, 0.36, 0.11), mat(s < 0 ? PAL.carpetRed : PAL.ornament), [0.3 + s * 0.72, 0.7, sz0 - 0.16], [-0.3, s * 0.15, 0]);
+    }
+    // floor lamp with a fabric shade
+    const lx = -1.0, lz = -2.6;
+    add(g, cyl(0.16, 0.18, 0.04, 10), wd, [lx, 0.02, lz]);
+    add(g, cyl(0.015, 0.015, 1.36, 5), mat(PAL.ornament), [lx, 0.7, lz]);
+    add(g, cyl(0.13, 0.23, 0.3, 10, true), glow(PAL.windowGlow, 0.55), [lx, 1.52, lz]);
+    add(g, sph(0.05, 6, 4), glow(PAL.lantern, 2.4), [lx, 1.45, lz]);
+
+    // sideboard (сервант) on the right wall: glass doors, mirror back, crystal and a tea set
+    const sv = grp(g, W / 2 - 0.23, 0, -2.15);
+    sv.rotation.y = -HALF_PI;
+    const SW = 1.5, SD = 0.44, SH = 2.0, gy0 = 0.9;
+    add(sv, box(SW, 0.86, SD), wd, [0, 0.43, 0]);
+    for (const x of [-0.5, 0, 0.5]) {
+      add(sv, box(0.45, 0.66, 0.02), wood, [x, 0.47, SD / 2 + 0.006]);
+      add(sv, sph(0.022, 6, 4), mat(PAL.ornament), [x + 0.17, 0.55, SD / 2 + 0.03]);
+    }
+    add(sv, box(SW + 0.04, 0.04, SD + 0.04), wood, [0, gy0 - 0.02, 0]);
+    add(sv, box(SW + 0.04, 0.06, SD + 0.04), wd, [0, SH, 0]);
+    for (const sx of [-1, 1]) add(sv, box(0.05, SH - gy0, SD), wd, [sx * (SW / 2 - 0.025), (SH + gy0) / 2, 0]);
+    add(sv, box(SW - 0.1, SH - gy0 - 0.04, 0.02), mat(PAL.ice, { roughness: 0.08, metalness: 0.9 }), [0, (SH + gy0) / 2, -SD / 2 + 0.02]);
+    for (const y of [1.25, 1.6]) add(sv, box(SW - 0.1, 0.015, SD - 0.06), glass, [0, y, 0]);
+    const shelfY = [gy0, 1.255, 1.605];
+    shelfY.forEach((y0, si) => {
+      for (let k = 0; k < 6; k++) {
+        const x = -0.6 + k * 0.24, kind = (k + si) % 3;
+        if (kind === 0) { // wine glass
+          add(sv, cyl(0.035, 0.035, 0.008, 8), crystal, [x, y0 + 0.006, 0.02]);
+          add(sv, cyl(0.007, 0.007, 0.1, 5), crystal, [x, y0 + 0.06, 0.02]);
+          add(sv, cone(0.045, 0.1, 8), crystal, [x, y0 + 0.16, 0.02], [Math.PI, 0, 0]);
+        } else if (kind === 1) { // cut-glass tumbler / vase
+          add(sv, cyl(0.045, 0.035, si === 2 ? 0.24 : 0.11, 8), crystal, [x, y0 + (si === 2 ? 0.12 : 0.055), 0]);
+        } else { // tea cup with a blue rim on a saucer
+          add(sv, cyl(0.06, 0.06, 0.01, 10), white, [x, y0 + 0.006, 0.02]);
+          add(sv, cyl(0.045, 0.032, 0.06, 10), white, [x, y0 + 0.04, 0.02]);
+          add(sv, cyl(0.046, 0.046, 0.012, 10, true), mat(PAL.chapan), [x, y0 + 0.065, 0.02]);
+        }
+        if ((k + si) % 2 === 0) add(sv, octa(0.012), glow(PAL.silver, 2.2), [x + 0.02, y0 + 0.14, 0.06]);
+      }
+    });
+    for (const x of [-SW / 4, SW / 4]) {
+      add(sv, box(SW / 2 - 0.05, SH - gy0 - 0.06, 0.012), glass, [x, (SH + gy0) / 2, SD / 2]);
+      for (const dx of [-1, 1]) add(sv, box(0.03, SH - gy0 - 0.06, 0.02), wd, [x + dx * (SW / 4 - 0.035), (SH + gy0) / 2, SD / 2 + 0.006]);
+      for (const dy of [-1, 1]) add(sv, box(SW / 2 - 0.04, 0.03, 0.02), wd, [x, (SH + gy0) / 2 + dy * ((SH - gy0) / 2 - 0.045), SD / 2 + 0.006]);
+    }
+    add(sv, cyl(0.07, 0.05, 0.3, 8), crystal, [-0.4, SH + 0.18, 0]);
+    add(sv, cyl(0.05, 0.05, 0.12, 8), mat(PAL.giftRed), [0.35, SH + 0.09, 0]);
+    // wall clock above it, a few minutes to midnight
+    const ck = grp(g, W / 2 - 0.03, 2.38, -2.15);
+    ck.rotation.y = -HALF_PI;
+    add(ck, cyl(0.17, 0.17, 0.03, 16), white, [0, 0, 0], [HALF_PI, 0, 0]);
+    add(ck, torus(0.17, 0.022, 4, 16), mat(PAL.ornament), [0, 0, 0.01]);
+    for (let k = 0; k < 12; k++) { const a = (k * TAU) / 12; add(ck, box(0.012, k % 3 ? 0.02 : 0.04, 0.01), wd, [Math.sin(a) * 0.14, Math.cos(a) * 0.14, 0.02], [0, 0, -a]); }
+    const hand = (len, a, wdt) => add(ck, box(wdt, len, 0.01), wd, [Math.sin(a) * len / 2, Math.cos(a) * len / 2, 0.028], [0, 0, -a]);
+    hand(0.09, -0.04, 0.018); hand(0.13, -0.52, 0.012);
+
+    // the old TV on its stand, turned to the room, rabbit-ear aerial, a lace doily
+    const tvg = grp(g, 2.95, 0, -0.5);
+    tvg.rotation.y = -0.65;
+    add(tvg, box(0.8, 0.52, 0.48), wd, [0, 0.26, 0]);
+    add(tvg, box(0.36, 0.3, 0.02), wood, [-0.18, 0.28, 0.245]);
+    add(tvg, box(0.36, 0.3, 0.02), wood, [0.2, 0.28, 0.245]);
+    add(tvg, cyl(0.24, 0.24, 0.006, 14), white, [0, 0.525, 0]);
+    add(tvg, box(0.74, 0.56, 0.5), wood, [0, 0.81, -0.02]);
+    add(tvg, box(0.6, 0.46, 0.02), mat(PAL.pole), [-0.05, 0.81, 0.235]);
+    add(tvg, plane(0.54, 0.405), tv.material, [-0.05, 0.81, 0.247]);
+    for (const y of [0.92, 0.82]) add(tvg, cyl(0.026, 0.026, 0.03, 8), mat(PAL.silver), [0.31, y, 0.24], [HALF_PI, 0, 0]);
+    add(tvg, box(0.1, 0.12, 0.012), mat(PAL.pole), [0.31, 0.68, 0.236]);
+    for (const s of [-1, 1]) add(tvg, cyl(0.006, 0.006, 0.55, 4), mat(PAL.silver), [s * 0.13, 1.33, -0.06], [0, 0, -s * 0.45]);
+    add(tvg, sph(0.04, 6, 4), mat(PAL.pole), [0, 1.1, -0.06]);
+
+    // the festive table: white cloth, Olivier in a crystal bowl, tangerines, baursaks, champagne
+    const tX = -0.35, tZ = -0.45, tY = 0.75;
+    for (const [x, z] of [[-0.66, -0.36], [0.66, -0.36], [-0.66, 0.36], [0.66, 0.36]]) add(g, box(0.06, tY - 0.04, 0.06), wd, [tX + x, (tY - 0.04) / 2, tZ + z]);
+    add(g, box(1.5, 0.04, 0.88), wd, [tX, tY - 0.02, tZ]);
+    const cloth = mat(PAL.felt);
+    add(g, box(1.62, 0.012, 1.0), cloth, [tX, tY + 0.006, tZ]);
+    for (const s of [-1, 1]) {
+      add(g, box(1.62, 0.22, 0.012), cloth, [tX, tY - 0.1, tZ + s * 0.5]);
+      add(g, box(0.012, 0.22, 1.0), cloth, [tX + s * 0.81, tY - 0.1, tZ]);
+      add(g, box(1.63, 0.025, 0.014), mat(PAL.carpetRed), [tX, tY - 0.17, tZ + s * 0.501]);
+    }
+    const oX = tX - 0.02, oZ = tZ - 0.08;
+    add(g, cyl(0.2, 0.11, 0.1, 12), crystal, [oX, tY + 0.06, oZ]);
+    add(g, hemi(0.18, 10, 4), mat(PAL.olivier), [oX, tY + 0.1, oZ], null, [1, 0.55, 1]);
+    const rr = rng(2027);
+    for (let i = 0; i < 12; i++) {
+      const a = rr() * TAU, d = rr() * 0.14, y = tY + 0.1 + Math.sqrt(Math.max(0, 0.0324 - d * d)) * 0.55;
+      add(g, i % 2 ? sph(0.016, 5, 4) : box(0.024, 0.024, 0.024), mat(i % 2 ? PAL.giftGreen : PAL.tangerine), [oX + Math.cos(a) * d, y, oZ + Math.sin(a) * d]);
+    }
+    add(g, cone(0.03, 0.08, 4), mat(PAL.tangerineLeaf), [oX, tY + 0.22, oZ], [0.4, 0, 0.3]);
+    const mX = tX + 0.48, mZ = tZ + 0.1;
+    add(g, cyl(0.17, 0.14, 0.02, 12), white, [mX, tY + 0.012, mZ]);
+    for (const [x, z, y] of [[0, 0, 0], [0.08, 0.05, 0], [-0.07, 0.06, 0], [0.05, -0.08, 0], [-0.06, -0.06, 0], [0.01, 0.01, 0.08]]) {
+      add(g, sph(0.055, 8, 6), mat(PAL.tangerine), [mX + x, tY + 0.07 + y, mZ + z], null, [1, 0.86, 1]);
+    }
+    add(g, cone(0.025, 0.06, 4), mat(PAL.tangerineLeaf), [mX + 0.03, tY + 0.19, mZ], [0, 0, 1.0]);
+    // baursaks on a plate
+    const pX = tX - 0.5, pZ = tZ + 0.17;
+    add(g, cyl(0.16, 0.12, 0.02, 12), white, [pX, tY + 0.012, pZ]);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.4, d = i === 0 ? 0 : 0.06 + (i % 3) * 0.03;
+      add(g, dode(0.045), mat(i % 3 ? PAL.woodLight : PAL.ornament), [pX + Math.cos(a) * d, tY + 0.06 + (i === 0 ? 0.04 : 0), pZ + Math.sin(a) * d], [i, i * 0.5, 0], [1, 0.85, 1]);
+    }
+    const bX = tX + 0.2, bZ = tZ - 0.28;
+    add(g, cyl(0.045, 0.047, 0.24, 10), mat(PAL.champagne, { roughness: 0.15, metalness: 0.2 }), [bX, tY + 0.12, bZ]);
+    add(g, cyl(0.016, 0.045, 0.08, 10), mat(PAL.champagne, { roughness: 0.15, metalness: 0.2 }), [bX, tY + 0.28, bZ]);
+    add(g, cyl(0.018, 0.018, 0.08, 8), mat(PAL.ornament, { roughness: 0.3, metalness: 0.7 }), [bX, tY + 0.36, bZ]);
+    add(g, cyl(0.046, 0.046, 0.07, 10, true), mat(PAL.felt), [bX, tY + 0.1, bZ]);
+    for (const [x, z] of [[0.36, -0.1], [-0.15, -0.3]]) {
+      add(g, cyl(0.035, 0.035, 0.008, 8), crystal, [tX + x, tY + 0.016, tZ + z]);
+      add(g, cyl(0.006, 0.006, 0.1, 5), crystal, [tX + x, tY + 0.07, tZ + z]);
+      add(g, cyl(0.03, 0.022, 0.12, 8), crystal, [tX + x, tY + 0.18, tZ + z]);
+    }
+    // a chair at the end of the table
+    const chx = tX - 1.05;
+    add(g, box(0.42, 0.04, 0.42), wood, [chx, 0.45, tZ]);
+    for (const [x, z] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) add(g, box(0.04, 0.45, 0.04), wd, [chx + x, 0.225, tZ + z]);
+    add(g, box(0.04, 0.5, 0.42), wood, [chx - 0.2, 0.72, tZ]);
+    // crystal chandelier over the table
+    const cX = tX, cZ = tZ, brass = mat(PAL.ornament, { roughness: 0.3, metalness: 0.7 });
+    add(g, cyl(0.012, 0.012, 0.32, 4), brass, [cX, H - 0.16, cZ]);
+    add(g, cyl(0.07, 0.04, 0.12, 8), brass, [cX, H - 0.36, cZ]);
+    add(g, octa(0.06), glow(PAL.silver, 1.6), [cX, H - 0.48, cZ], null, [1, 1.6, 1]);
+    for (let k = 0; k < 5; k++) {
+      const a = (k * TAU) / 5, ax = cX + Math.cos(a) * 0.3, az = cZ + Math.sin(a) * 0.3;
+      between(g, cyl(0.012, 0.012, 1, 4), brass, new THREE.Vector3(cX, H - 0.38, cZ), new THREE.Vector3(ax, H - 0.44, az));
+      add(g, cyl(0.04, 0.025, 0.05, 8), brass, [ax, H - 0.44, az]);
+      add(g, sph(0.05, 7, 5), glow(PAL.windowGlow, 2.0), [ax, H - 0.38, az]);
+      add(g, octa(0.022), glow(PAL.silver, 1.5), [ax, H - 0.53, az], null, [1, 1.8, 1]);
+    }
+    // garland along the cornice
+    lightsInto(g, [
+      new THREE.Vector3(-3.3, H - 0.14, zBack + 0.1), new THREE.Vector3(-1.95, H - 0.14, zBack + 0.1),
+      new THREE.Vector3(-0.8, H - 0.14, zBack + 0.1), new THREE.Vector3(0.3, H - 0.14, zBack + 0.1),
+      new THREE.Vector3(1.6, H - 0.14, zBack + 0.1), new THREE.Vector3(3.3, H - 0.14, zBack + 0.1),
+      new THREE.Vector3(3.4, H - 0.14, -1.6), new THREE.Vector3(3.4, H - 0.14, -0.2),
+    ], { sag: 0.07, spacing: 0.28, bulb: 0.045 });
+    return g;
+  });
+  group.add(stat);
+  const lamp = new THREE.PointLight(PAL.lantern, 2.6, 6, 1.4);
+  lamp.position.set(-0.9, 1.35, -2.1);
+  const chand = new THREE.PointLight(PAL.windowGlow, 7, 10, 1.2); // Interior tames ceiling lights to 30 %
+  chand.position.set(-0.35, H - 0.5, -0.45);
+  group.add(lamp, chand);
+  function update(dt = 0, { t = 0 } = {}) {
+    tv.material.color.setScalar(1.22 + 0.05 * Math.sin(t * 11) + 0.03 * Math.sin(t * 29 + 1));
+  }
+  update(0, {});
+  return {
+    group, update,
+    setText: (s) => tv.setText(s),
+    anchors: {
+      npc: new THREE.Vector3(0, 0, -1.65),
+      guest: new THREE.Vector3(1.35, 0, 0.35),
+      camera: new THREE.Vector3(0, 1.9, 5.6),
+      lookAt: new THREE.Vector3(0, 1.15, -0.9),
+    },
+  };
+}
+
+// ===========================================================================
+// BURABAY LOG CABIN ROOM: round-log walls, a whitewashed stove with a fire,
+// pine branches over the window, the frozen lake and pines outside.
+// ===========================================================================
+function pineSprigInto(g, x, y, z, ry, len = 0.34) {
+  const s = grp(g, x, y, z);
+  s.rotation.set(0, 0, ry);
+  add(s, cyl(0.008, 0.012, len, 4), mat(PAL.trunk), [0, len / 2, 0]);
+  for (let k = 0; k < 4; k++) {
+    const yy = len * (0.25 + k * 0.22);
+    for (const sd of [-1, 1]) add(s, cone(0.035, 0.16 - k * 0.025, 4), mat(k % 2 ? PAL.spruce : PAL.spruceDark), [sd * 0.05, yy, 0], [0, 0, -sd * 1.0]);
+  }
+  add(s, cone(0.04, 0.14, 4), mat(PAL.spruce), [0, len + 0.04, 0]);
+  return s;
+}
+
+function logRoom() {
+  const group = new THREE.Group();
+  group.name = 'Interior_log';
+  const W = 7, D = 5.6, zBack = -3.0, H = 3.05, zc = zBack + D / 2, R = 0.17;
+  const fireAt = new THREE.Vector3(-2.45, 0.36, -2.1); // inside the stove opening
+  const stat = baked('room_log', 'RoomStatic', () => {
+    const g = new THREE.Group();
+    const logA = mat(PAL.logDark), logB = mat(PAL.woodDark), moss = mat(PAL.moss), endM = mat(PAL.logEnd);
+    const wood = mat(PAL.wood), wl = mat(PAL.woodLight), lime = mat(PAL.whitewash), linen = mat(PAL.felt);
+    // wide floor planks
+    add(g, box(W + 0.4, 0.2, D), wood, [0, -0.1, zc]);
+    for (let i = 0; i < 12; i++) add(g, box(0.025, 0.012, D), logB, [-W / 2 + 0.3 + i * 0.58, 0.006, zc]);
+    add(g, plane(2.7, 1.7), rugMat(), [-0.35, 0.014, -0.5], [-HALF_PI, 0, 0]);
+    // round-log walls with moss in the joints; cut log ends show at the open side
+    const rows = Math.ceil(H / (2 * R * 0.94));
+    const logX = cyl(R, R, W + 0.5, 10), logZ = cyl(R, R, D + 0.2, 10), cap = cyl(R * 0.9, R * 0.9, 0.03, 10);
+    for (let i = 0; i < rows; i++) {
+      const y = R + i * 2 * R * 0.94;
+      add(g, logX, i % 2 ? logB : logA, [0, y, zBack - R * 0.2], [0, 0, HALF_PI]);
+      add(g, box(W, 0.035, 0.05), moss, [0, y + R * 0.9, zBack + R * 0.68]);
+      for (const s of [-1, 1]) {
+        add(g, logZ, i % 2 ? logA : logB, [s * (W / 2 + R * 0.2), y + R * 0.47, zc + 0.1], [HALF_PI, 0, 0]);
+        add(g, box(0.05, 0.035, D), moss, [s * (W / 2 - R * 0.68), y + R * 1.37, zc]);
+        add(g, cap, endM, [s * (W / 2 + R * 0.2), y + R * 0.47, zc + 0.1 + (D + 0.2) / 2], [HALF_PI, 0, 0]);
+      }
+    }
+    // plank ceiling on three round beams
+    add(g, box(W + 0.6, 0.1, D + 0.2), logB, [0, H + 0.05, zc]);
+    for (const x of [-2.3, 0, 2.3]) add(g, cyl(0.15, 0.15, D + 0.2, 9), logA, [x, H - 0.13, zc], [HALF_PI, 0, 0]);
+    // the whitewashed stove with its firebox, a blue enamel kettle and felt boots drying on top
+    const sx = -2.45, sz = -2.48, ox = 0.26, oy0 = 0.34, oy1 = 0.78, fz = sz + 0.525, bz = sz + 0.28;
+    add(g, box(1.3, 1.5, 0.81), lime, [sx, 0.75, sz - 0.12]);
+    // front slab around the fire opening
+    add(g, box(0.65 - ox, 1.5, 0.245), lime, [sx - (0.65 + ox) / 2, 0.75, (fz + bz) / 2]);
+    add(g, box(0.65 - ox, 1.5, 0.245), lime, [sx + (0.65 + ox) / 2, 0.75, (fz + bz) / 2]);
+    add(g, box(2 * ox, oy0, 0.245), lime, [sx, oy0 / 2, (fz + bz) / 2]);
+    add(g, box(2 * ox, 1.5 - oy1, 0.245), lime, [sx, (1.5 + oy1) / 2, (fz + bz) / 2]);
+    add(g, box(2 * ox, oy1 - oy0, 0.02), mat(PAL.pole), [sx, (oy0 + oy1) / 2, bz + 0.02]);
+    add(g, box(1.42, 0.08, 1.14), lime, [sx, 1.54, sz]);
+    add(g, box(1.36, 0.1, 1.1), lime, [sx, 0.05, sz]);
+    add(g, box(0.62, H - 1.55, 0.6), lime, [sx - 0.15, 1.55 + (H - 1.55) / 2, sz - 0.2]);
+    const joint = mat(PAL.wallpaperInk);
+    for (const y of [0.26, 0.94, 1.26]) add(g, box(1.31, 0.012, 0.012), joint, [sx, y, fz + 0.005]);
+    for (const s of [-1, 1]) add(g, box(0.34, 0.012, 0.012), joint, [sx + s * 0.47, 0.6, fz + 0.005]);
+    for (const [x, y] of [[-0.42, 0.43], [0.42, 0.43], [-0.45, 1.1], [0.15, 1.1], [-0.2, 1.42], [0.4, 1.42]]) add(g, box(0.012, 0.3, 0.012), joint, [sx + x, y, fz + 0.005]);
+    add(g, box(0.62, 0.06, 0.05), mat(PAL.pole), [fireAt.x, oy1 + 0.03, fz + 0.01]);
+    add(g, box(0.62, 0.04, 0.05), mat(PAL.pole), [fireAt.x, oy0 - 0.02, fz + 0.01]);
+    const dr = grp(g, fireAt.x + 0.27, 0.56, fz + 0.02);
+    dr.rotation.y = -1.0;
+    add(dr, box(0.26, 0.42, 0.025), mat(PAL.pole), [0.13, 0, 0]);
+    add(g, box(0.62, 0.03, 0.46), mat(PAL.pole), [sx + 0.2, 1.595, sz + 0.15]);
+    teapotInto(g, sx + 0.2, 1.61, sz + 0.15, PAL.chapan);
+    for (const dz of [-0.15, 0.08]) {
+      add(g, cyl(0.06, 0.065, 0.32, 8), mat(PAL.rockDark), [sx - 0.45, 1.74, sz + dz]);
+      add(g, box(0.12, 0.09, 0.22), mat(PAL.rockDark), [sx - 0.45, 1.62, sz + dz + 0.06]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const fx = -3.15 + (i % 3) * 0.16, fy = 0.08 + Math.floor(i / 3) * 0.15;
+      add(g, cyl(0.075, 0.075, 0.55, 7), mat(PAL.trunk), [fx + (i > 2 ? 0.08 : 0), fy, -1.75], [HALF_PI, 0, 0]);
+      add(g, cyl(0.068, 0.068, 0.01, 7), endM, [fx + (i > 2 ? 0.08 : 0), fy, -1.47], [HALF_PI, 0, 0]);
+    }
+    // window onto the pines and the frozen lake; linen curtains with red embroidery, pine sprigs on the sill
+    const wx = -0.95, wy = 1.6, ww = 1.45, wh = 1.22, wz = zBack + R + 0.02;
+    add(g, plane(ww, wh), logViewMat(), [wx, wy, wz]);
+    const fr = (w, h, x, y) => add(g, box(w, h, 0.08), wl, [wx + x, wy + y, wz + 0.04]);
+    fr(ww + 0.16, 0.1, 0, wh / 2); fr(ww + 0.16, 0.1, 0, -wh / 2); fr(0.1, wh + 0.1, -ww / 2, 0); fr(0.1, wh + 0.1, ww / 2, 0);
+    fr(0.06, wh, 0, 0); fr(ww, 0.06, 0, 0.12);
+    add(g, box(ww + 0.4, 0.06, 0.26), wl, [wx, wy - wh / 2 - 0.08, wz + 0.1]);
+    add(g, cyl(0.02, 0.02, ww + 1.1, 5), logB, [wx, wy + wh / 2 + 0.2, wz + 0.12], [0, 0, HALF_PI]);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const cx = wx + s * (ww / 2 + 0.06 + k * 0.09), cz = wz + 0.15 + (k % 2) * 0.025;
+      add(g, box(0.1, 1.3, 0.035), linen, [cx, wy - 0.05, cz]);
+      for (const y of [-0.62, -0.52]) add(g, box(0.1, 0.03, 0.04), mat(PAL.feltOrnament), [cx, wy + y, cz]);
+    }
+    add(g, cyl(0.035, 0.035, 0.14, 8), mat(PAL.fur), [wx + 0.35, wy - wh / 2 - 0.0, wz + 0.12]);
+    add(g, octa(0.03), glow(PAL.lantern, 2.6), [wx + 0.35, wy - wh / 2 + 0.1, wz + 0.12], null, [1, 1.6, 1]);
+    for (const a of [1.3, 1.7]) pineSprigInto(g, wx - 0.35, wy - wh / 2 - 0.04, wz + 0.12, a, 0.3);
+    add(g, ico(0.03, 0), mat(PAL.woodDark), [wx - 0.2, wy - wh / 2 - 0.02, wz + 0.16], null, [1, 1.4, 1]);
+    // a swag of pine branches with cones, baubles and a red bow over the window
+    const sw0 = wx - 1.05, sw1 = wx + 1.05, swY = wy + wh / 2 + 0.38;
+    for (let i = 0; i <= 12; i++) {
+      const f = i / 12, x = sw0 + (sw1 - sw0) * f, y = swY - 0.28 * 4 * f * (1 - f);
+      pineSprigInto(g, x, y, wz + 0.16, HALF_PI + (f - 0.5) * 0.9 + (i % 2 ? 0.5 : -0.4), 0.3);
+      if (i % 3 === 1) add(g, sph(0.045, 7, 5), mat(i % 2 ? PAL.giftRed : PAL.giftGold, { roughness: 0.25, metalness: 0.3 }), [x, y - 0.12, wz + 0.22]);
+      if (i % 4 === 2) add(g, ico(0.035, 0), logB, [x + 0.05, y - 0.08, wz + 0.2], null, [1, 1.5, 1]);
+    }
+    for (const s of [-1, 1]) add(g, octa(0.07), mat(PAL.giftRed), [wx + s * 0.07, swY - 0.32, wz + 0.24], null, [1.5, 1, 0.5]);
+    lightsInto(g, [new THREE.Vector3(sw0, swY + 0.02, wz + 0.2), new THREE.Vector3(sw1, swY + 0.02, wz + 0.2)], { sag: 0.13, spacing: 0.2, bulb: 0.04, cable: 0.008 });
+    // a plank table with an embroidered runner, tea, baursaks and a jug of pine branches
+    const tX = -0.35, tZ = -0.45, tY = 0.76;
+    for (const [x, z] of [[-0.62, -0.32], [0.62, -0.32], [-0.62, 0.32], [0.62, 0.32]]) add(g, box(0.09, tY - 0.06, 0.09), logB, [tX + x, (tY - 0.06) / 2, tZ + z]);
+    add(g, box(1.55, 0.07, 0.86), wl, [tX, tY - 0.035, tZ]);
+    for (let i = -1; i <= 1; i++) add(g, box(1.55, 0.072, 0.012), wood, [tX, tY - 0.035, tZ + i * 0.215]);
+    add(g, box(0.44, 0.008, 0.98), linen, [tX + 0.05, tY + 0.004, tZ]);
+    for (const s of [-1, 1]) add(g, box(0.44, 0.01, 0.06), mat(PAL.feltOrnament), [tX + 0.05, tY + 0.006, tZ + s * 0.42]);
+    tableSpreadInto(g, tX + 0.05, tZ + 0.02, tY + 0.01);
+    const jX = tX - 0.52, jZ = tZ - 0.16;
+    add(g, cyl(0.07, 0.09, 0.22, 10), mat(PAL.roofRed), [jX, tY + 0.11, jZ]);
+    add(g, cyl(0.05, 0.07, 0.06, 10), mat(PAL.roofRed), [jX, tY + 0.25, jZ]);
+    for (const a of [-0.5, -0.15, 0.2, 0.55]) pineSprigInto(g, jX, tY + 0.26, jZ, a, 0.36);
+    add(g, sph(0.04, 7, 5), mat(PAL.giftGold, { roughness: 0.25, metalness: 0.3 }), [jX - 0.12, tY + 0.48, jZ]);
+    add(g, sph(0.04, 7, 5), mat(PAL.giftRed, { roughness: 0.25, metalness: 0.3 }), [jX + 0.14, tY + 0.52, jZ]);
+    add(g, cyl(0.06, 0.06, 0.1, 10), mat(PAL.ornament), [tX - 0.2, tY + 0.05, tZ + 0.3]);
+    add(g, cyl(0.065, 0.065, 0.02, 10), mat(PAL.feltOrnament), [tX - 0.2, tY + 0.11, tZ + 0.3]);
+    // right wall: a bench with a sheepskin, a shelf of jars, old wooden skis, a lantern on a hook
+    add(g, box(0.42, 0.06, 1.8), wl, [W / 2 - 0.33, 0.46, -2.0]);
+    for (const z of [-2.75, -1.25]) add(g, box(0.36, 0.43, 0.08), logB, [W / 2 - 0.33, 0.215, z]);
+    add(g, box(0.44, 0.07, 0.85), mat(PAL.fur), [W / 2 - 0.34, 0.52, -2.3]);
+    add(g, box(0.26, 0.04, 1.3), wl, [W / 2 - 0.2, 1.62, -2.3]);
+    [[PAL.ornament, -2.8], [PAL.giftRed, -2.55], [PAL.giftGreen, -2.3], [PAL.ornament, -2.05], [PAL.giftRed, -1.82]].forEach(([c, z], i) => {
+      add(g, cyl(0.06, 0.06, 0.14 + (i % 2) * 0.04, 8), mat(c), [W / 2 - 0.2, 1.71 + (i % 2) * 0.02, z]);
+      add(g, cyl(0.065, 0.065, 0.025, 8), mat(PAL.felt), [W / 2 - 0.2, 1.8 + (i % 2) * 0.04, z]);
+    });
+    for (const dz of [0, 0.12]) {
+      const sk = grp(g, W / 2 - 0.12, 0, -0.95 + dz);
+      sk.rotation.x = -0.12;
+      add(sk, box(0.04, 1.85, 0.07), wl, [0, 0.95, 0]);
+      add(sk, box(0.045, 0.16, 0.075), mat(PAL.giftRed), [0, 1.82, 0]);
+    }
+    add(g, cyl(0.012, 0.012, 1.3, 4), mat(PAL.pole), [W / 2 - 0.3, 0.65, -0.65], [0.1, 0, 0.12]);
+    add(g, box(0.04, 0.12, 0.04), mat(PAL.pole), [W / 2 - 0.06, 1.95, -1.4]);
+    add(g, cyl(0.07, 0.08, 0.04, 8), mat(PAL.pole), [W / 2 - 0.22, 1.86, -1.4]);
+    add(g, cyl(0.06, 0.06, 0.16, 8), glow(PAL.lantern, 2.2), [W / 2 - 0.22, 1.76, -1.4]);
+    add(g, cyl(0.075, 0.075, 0.03, 8), mat(PAL.pole), [W / 2 - 0.22, 1.66, -1.4]);
+    // a little pine in a wooden bucket, decorated with lights and a straw star
+    add(g, cyl(0.22, 0.17, 0.3, 10), wood, [2.7, 0.15, -0.95]);
+    add(g, cyl(0.225, 0.225, 0.03, 10, true), mat(PAL.pole), [2.7, 0.22, -0.95]);
+    smallTreeInto(g, 2.7, -0.95, { h: 1.45, star: PAL.giftGold, tinsel: false });
+    // garland along the beams over the window side
+    lightsInto(g, [new THREE.Vector3(-3.3, H - 0.32, zBack + 0.3), new THREE.Vector3(-2.3, H - 0.32, -1.6), new THREE.Vector3(0, H - 0.32, -1.6), new THREE.Vector3(2.3, H - 0.32, -1.6), new THREE.Vector3(3.3, H - 0.32, zBack + 0.3)], { sag: 0.12, spacing: 0.3, bulb: 0.045 });
+    return g;
+  });
+  group.add(stat);
+  // flickering fire in the stove
+  const fire = grp(group, fireAt.x, fireAt.y, fireAt.z);
+  const flames = [];
+  for (const [x, r, h, c] of [[-0.12, 0.08, 0.26, PAL.fire], [0.11, 0.07, 0.22, PAL.fire], [0, 0.1, 0.32, PAL.fire], [-0.03, 0.05, 0.2, PAL.windowGlow], [0.06, 0.05, 0.17, PAL.windowGlow]]) {
+    const f = add(fire, cone(r, h, 5), glow(c, c === PAL.fire ? 2.4 : 2.8), [x, h / 2, c === PAL.fire ? 0 : 0.04]);
+    f.castShadow = false;
+    flames.push(f);
+  }
+  const fireLight = new THREE.PointLight(PAL.fire, 4.5, 8, 1.3);
+  fireLight.position.set(fireAt.x + 0.2, 0.7, fireAt.z + 1.0);
+  const lantern = new THREE.PointLight(PAL.lantern, 6, 9, 1.2);
+  lantern.position.set(W / 2 - 0.4, 1.6, -1.4);
+  group.add(fireLight, lantern);
+  function update(dt = 0, { t = 0 } = {}) {
+    flames.forEach((f, i) => {
+      const n = Math.sin(t * 13 + i * 1.7) * 0.5 + Math.sin(t * 23 + i * 3.1) * 0.3;
+      f.scale.set(1 + n * 0.08, 1 + n * 0.22, 1 + n * 0.08);
+      f.rotation.z = Math.sin(t * 9 + i) * 0.08;
+    });
+    fireLight.intensity = 4.5 * (0.85 + 0.15 * Math.sin(t * 17) + 0.08 * Math.sin(t * 29 + 1));
+  }
+  update(0, {});
+  return {
+    group, update,
+    anchors: {
+      npc: new THREE.Vector3(0, 0, -1.65),
+      guest: new THREE.Vector3(1.35, 0, 0.35),
+      camera: new THREE.Vector3(0, 1.9, 5.6),
+      lookAt: new THREE.Vector3(0, 1.15, -0.9),
+    },
+  };
+}
+
+/** 'chalet' | 'yurt' | 'flat' (Karaganda) | 'log' (Burabay); room open toward +Z, at most 2 PointLights */
 export function createInteriorRoom(kind = 'chalet') {
-  return kind === 'yurt' ? yurtRoom() : chaletRoom();
+  if (kind === 'yurt') return yurtRoom();
+  if (kind === 'flat') return flatRoom();
+  if (kind === 'log') return logRoom();
+  return chaletRoom();
 }

@@ -109,6 +109,7 @@ const S = {
   sign_coal: { ru: 'Уголь Караганды\nс 1833 года', kk: 'Қарағанды көмірі\n1833 жылдан', en: 'Karaganda coal\nsince 1833' },
   sign_burabay: { ru: 'Бурабай —\nказахская Швейцария', kk: 'Бурабай —\nқазақтың Швейцариясы', en: 'Burabay —\nthe Kazakh Switzerland' },
   sign_okzhetpes: { ru: 'Окжетпес:\nстрела не долетит', kk: 'Оқжетпес:\nоқ жетпес биіктік', en: 'Okzhetpes:\nno arrow can reach it' },
+  tv_greeting: { ru: 'С Новым\nгодом!', kk: 'Жаңа жыл\nқұтты болсын!', en: 'Happy\nNew Year!' },
   sign_medeu_works: { ru: 'Медеу: ремонт\nдо 2027', kk: 'Медеу: жөндеу\n2027 жылға дейін', en: 'Medeu: repairs\nuntil 2027' },
   tut_steer: { ru: '← →\nповорот', kk: '← →\nбұрылу', en: '← →\nsteer' },
   tut_steer_touch: { ru: 'Держи слева\nили справа', kk: 'Сол не оң\nжақты бас', en: 'Hold left\nor right' },

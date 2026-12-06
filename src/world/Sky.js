@@ -128,7 +128,17 @@ export class Sky {
     const rnd = mulberry32(99);
     const cityPos = [], cityCol = [];
     const warm = [C(PAL.windowGlow), C(PAL.lantern), C(0xfff1d0), C(0xffe0a0), C(0x9fd3ff)];
+    // Karaganda stands on the flat steppe: its lights come closer and sit on the horizon (blocks of windows)
+    this.steppe = this.backdrop === 'steppe';
     for (let i = 0; i < 3200; i++) {
+      if (this.steppe) {
+        const a = (rnd() - 0.5) * 2.8;
+        const r = 520 + Math.pow(rnd(), 0.8) * 680;
+        cityPos.push(Math.sin(a) * r, rnd() * rnd() * 24, -Math.cos(a) * r);
+        const c = warm[Math.floor(rnd() * 4)];
+        cityCol.push(c.r, c.g, c.b);
+        continue;
+      }
       const a = (rnd() - 0.5) * 1.6;
       const r = 900 + Math.pow(rnd(), 0.7) * 600;
       cityPos.push(Math.sin(a) * r, -330 + rnd() * 6, -Math.cos(a) * r);
@@ -313,8 +323,9 @@ export class Sky {
     this.near.position.y = lift - 20;
     if (this.terrikons) this.terrikons.position.y = lift;
     this.cityMat.opacity = (0.35 + 0.65 * Math.min(1, this.night * 0.8 + progress * 0.6)) * (1 - this.day);
-    this.city.position.y = 80 - progress * 140;
-    this.valley.position.y = -333 + this.city.position.y;
+    // the steppe city rises to the horizon as the rider comes down off the terrikons
+    this.city.position.y = this.steppe ? -(1 - progress) * 230 : 80 - progress * 140;
+    this.valley.position.y = -333 + (this.steppe ? 80 - progress * 140 : this.city.position.y);
     // the valley floor melts into the haze at dusk and goes dark at night
     this.valley.material.color.copy(this.fogColor).multiplyScalar(0.55 + 0.25 * (1 - this.night));
   }
