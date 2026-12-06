@@ -88,7 +88,7 @@ export class Sky {
     this.uni = {
       uTop: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() },
       uSun: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3() },
-      uTime: LOOK.uTime, uAur: { value: 0 },
+      uTime: LOOK.uTime, uAur: { value: 0 }, uAurA: { value: new THREE.Vector3(0.25, 1.0, 0.62) }, uAurB: { value: new THREE.Vector3(0.75, 0.35, 1.0) },
     };
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 24, 12),
@@ -98,7 +98,7 @@ export class Sky {
         depthWrite: false,
         fog: false,
         vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: `uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunDir; uniform float uTime; uniform float uAur; varying vec3 vP;
+        fragmentShader: `uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunDir; uniform float uTime; uniform float uAur; uniform vec3 uAurA; uniform vec3 uAurB; varying vec3 vP;
           float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
           float bayer4(vec2 a){ return bayer2(0.5 * a) * 0.25 + bayer2(a); }
           void main(){ vec3 n = normalize(vP);
@@ -117,7 +117,7 @@ export class Sky {
               float rays = 0.55 + 0.45 * sin(az * 55.0 + w * 5.0 + uTime * 0.6);
               float a = cur * rays * smoothstep(-0.5, 0.4, -n.z) * uAur;
               a = floor(a * 4.0 + bayer4(gl_FragCoord.xy) * 0.95) / 4.0;
-              c = mix(c, mix(vec3(0.25, 1.0, 0.62), vec3(0.75, 0.35, 1.0), smoothstep(0.03, 0.22, hgt)), a * 0.6);
+              c = mix(c, mix(uAurA, uAurB, smoothstep(0.03, 0.22, hgt)), min(1.0, a * 0.6));
             }
             gl_FragColor = vec4(c, 0.0); }`,
       })
@@ -154,7 +154,16 @@ export class Sky {
     this.root.add(this.dome, this.peaks, this.stars);
     scene.add(this.root, this.hemi, this.sun, this.sun.target);
     this.dir = new THREE.Vector3();
+    this.aur = 1;
     this.blend('dusk', 'dusk', 0);
+  }
+
+  // the weather of a run (spawner.js weather): how bright the northern lights are and their colours
+  setWeather(w, colors) {
+    this.aur = w.aurora;
+    this.uni.uAurA.value.set(...colors[0]);
+    this.uni.uAurB.value.set(...colors[1]);
+    this.uni.uAur.value = this.stars.material.opacity * this.aur;
   }
 
   // mix two palettes: the delivery run slides from golden hour into night
@@ -176,7 +185,7 @@ export class Sky {
     this.dir.set(...A.sunDir).lerp(va.set(...B.sunDir), t).normalize();
     this.uni.uSunDir.value.copy(this.dir);
     this.stars.material.opacity = A.stars + (B.stars - A.stars) * t;
-    this.uni.uAur.value = this.stars.material.opacity;
+    this.uni.uAur.value = this.stars.material.opacity * this.aur;
     mixCol('rim', LOOK.uRim.value);
     LOOK.uPoolI.value = A.pool + (B.pool - A.pool) * t;
   }

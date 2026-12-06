@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { PHYS, TRICK, TRICKS, SCORE, SWAG, ZONES, MODES, BOARDS, HEROES, TURBO } from './config.js';
+import { PHYS, TRICK, TRICKS, SCORE, SWAG, ZONES, MODES, BOARDS, HEROES, TURBO, AURORAS } from './config.js';
 import { clamp, damp, smooth, fmt } from './util.js';
 import { centerX, groundY, terrainY } from './course.js';
-import { zoneIndex, findChunk } from './spawner.js';
+import { zoneIndex, findChunk, fairSeed, weather } from './spawner.js';
+import { dailySeed, newSeed, urlSeed } from './rng.js';
 import { Player } from './player.js';
 import { rules, makeGifts } from './rules.js';
 import { events } from './events.js';
@@ -67,7 +68,10 @@ export class Game {
   // menu backdrop: the rider waits at the start gate of the chosen mode
   enterTitle(modeId = this.modeId) {
     this.modeId = modeId;
-    this.world.reset(modeId, 1, 22);
+    // the yard shows the track the next run will take
+    this.pickSeed();
+    this.world.reset(modeId, this.seed, 22);
+    this.setWeather(this.seed);
     this.player.reset(22);
     this.trail.clear();
     this.aval.reset(22, false);
@@ -82,13 +86,32 @@ export class Game {
     this.setState('title');
   }
 
+  // «Трасса дня» (the date), «Новый заезд» (a fresh seed) or ?seed= in the
+  // address. A seed the validator turns down moves on to the next fair one.
+  pickSeed() {
+    const D = this.save.data;
+    const u = urlSeed();
+    this.seedKind = u ? 'url' : D.seedKind === 'new' ? 'new' : 'day';
+    const want = u || (this.seedKind === 'new' ? newSeed() : dailySeed());
+    this.fair = fairSeed(want);
+    this.seed = this.fair.seed;
+    return this.seed;
+  }
+
+  setWeather(seed) {
+    const w = weather(seed);
+    this.weather = w;
+    this.sky.setWeather(w, AURORAS[w.hue]);
+    this.fx.flake.points.geometry.setDrawRange(0, Math.round(this.fx.flakeN * w.snow));
+  }
+
   start(modeId = this.modeId) {
     const cfg = MODES[modeId];
     this.modeId = modeId;
     // The first delivery is always the same course; after that every night is
     // a new one. The lesson stretch at the top never changes.
     const D = this.save.data;
-    const seed = modeId === 'delivery' && !D.runs ? 2027 : 1 + Math.floor(Math.random() * 1e6);
+    const seed = this.seed || this.pickSeed();
     // the shop decides which pickups lie on the piste, the letters in hand what else does
     const h = this.hero();
     const asks = { ...this.asks(), hard: h.hard };
@@ -105,6 +128,8 @@ export class Game {
     R.find = (modeId !== 'trick' && asks.find) || null;
     R.findI = R.find ? findChunk(modeId, seed, asks) : -1;
     this.sky.blend(cfg.palette, cfg.palette, 0);
+    this.setWeather(seed);
+    R.seed = seed;
     this.hud.reset(modeId);
     this.hud.show(true);
     this.music.setMode(false);

@@ -1,9 +1,13 @@
 import { smooth } from './util.js';
 
 // d is metres ridden downhill. World: X = x, Z = -d, Y = height.
-export const centerX = (d) => (26 * Math.sin(d / 210) + 11 * Math.sin(d / 83 + 1.7)) * smooth(140, 460, d);
+// The line and its bends come from the seed of the run (setLine in spawner.js
+// draws them and keeps them rideable). These are the numbers of seed 2027.
+export const LINE = { a1: 26, f1: 210, p1: 0, a2: 11, f2: 83, p2: 1.7, b1: 5, g1: 75, q1: 0, b2: 2.2, g2: 31, q2: 2, w: 0.6 };
+const L = LINE;
+export const centerX = (d) => (L.a1 * Math.sin(d / L.f1 + L.p1) + L.a2 * Math.sin(d / L.f2 + L.p2)) * smooth(140, 460, d);
 export const centerSlope = (d) => (centerX(d + 1) - centerX(d - 1)) * 0.5;
-export const baseY = (d) => -0.2 * d + 5 * Math.sin(d / 75) + 2.2 * Math.sin(d / 31 + 2);
+export const baseY = (d) => -0.2 * d + L.b1 * Math.sin(d / L.g1 + L.q1) + L.b2 * Math.sin(d / L.g2 + L.q2);
 
 // For a stretch one bank can open into a second lane beside the piste: the
 // fork where a mini-game waits. lane: { d, len, side, w, type, chunk }.
@@ -22,7 +26,7 @@ export const laneNear = (d0, d1 = d0) => lanes.find((l) => d1 >= l.d && d0 <= l.
 
 // side: -1 the left edge, 1 the right edge, 0 the piste without its lanes
 export function halfWidth(d, side = 0) {
-  let hw = 15 + 2.5 * Math.sin(d / 130 + 0.6);
+  let hw = 15 + 2.5 * Math.sin(d / 130 + L.w);
   if (side) for (const l of lanes) if (l.side === side && d > l.d && d < l.d + l.len) hw += l.w * smooth(l.d, l.d + MOUTH, d) * (1 - smooth(l.d + l.len - MOUTH, l.d + l.len, d));
   return hw;
 }
