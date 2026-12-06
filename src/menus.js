@@ -75,6 +75,27 @@ export function setupMenus(g) {
     D.bonus.push(b.id);
     save.write();
   };
+  // «Трасса дня» or «Новый заезд»; a track from a link gives way to the day's one
+  const setSeedKind = () => {
+    D.seedKind = g.seedKind === 'day' ? 'new' : 'day';
+    if (g.seedKind === 'url') {
+      const q = new URLSearchParams(location.search);
+      q.delete('seed');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+    }
+    save.write();
+    g.enterTitle(D.mode);
+  };
+  // the number of the track, small, so a run can be shared
+  const seedLine = (id, after) => {
+    let p = $(id);
+    if (!p) {
+      p = el('p', 'seed');
+      p.id = id;
+      after.after(p);
+    }
+    p.textContent = t('seed_n', { n: g.seed }) + ' · ?seed=' + g.seed;
+  };
   const setL = (d) => {
     D.lang = LANGS[cyc(LANGS.length, LANGS.indexOf(D.lang), d)];
     save.write();
@@ -139,6 +160,7 @@ export function setupMenus(g) {
       { main: true, label: () => t('play'), enter: play },
       { label: () => t('mode'), value: () => t('m_' + D.mode), left: () => setMode(-1), right: () => setMode(1), enter: play },
       { label: () => t('hero'), value: () => t('hero_' + D.hero), left: () => setHero(-1), right: () => setHero(1), enter: play },
+      { label: () => t('track'), value: () => t('tr_' + g.seedKind) + ' · №' + g.seed, left: setSeedKind, right: setSeedKind, enter: play },
       { label: () => t('music'), value: () => TRACKS[D.track].name, left: () => setTrack(-1), right: () => setTrack(1) },
       { label: () => t('records'), enter: () => (showRec = !showRec) },
       { label: () => t('lang'), value: () => LANG_NAME[D.lang], left: () => setL(-1), right: () => setL(1) },
@@ -188,7 +210,7 @@ export function setupMenus(g) {
       if (note) lines.push(el('b', '', note));
       else if (b) lines.push(el('span', '', t('bnd_' + b.id)), ...(has(b) ? [] : [el('span', '', t('shop_note'))]));
       else lines.push(el('span', '', t('bd_' + BOARDS[bi].id) + (owned() ? '' : ' ' + t('buy') + ': Enter.')));
-    } else lines.push(el('span', '', t(title.sel === 2 ? 'hd_' + D.hero : 'd_' + D.mode)));
+    } else lines.push(el('span', '', t(title.sel === 2 ? 'hd_' + D.hero : title.sel === 3 ? 'trd_' + g.seedKind : 'd_' + D.mode)));
     $('t-desc').replaceChildren(...lines);
     const rec = $('t-records');
     rec.hidden = !showRec || tab !== 'ride';
@@ -243,6 +265,7 @@ export function setupMenus(g) {
       pause.set(pauseItems());
     }
     if (s === 'result') {
+      seedLine('r-seed', $('r-new'));
       result.set([
         { main: true, label: () => t('again'), enter: () => g.start(g.modeId) },
         { label: () => t('next'), enter: toYard },

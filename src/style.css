@@ -257,3 +257,6 @@ nav .row.on .v b { opacity: 1; animation: none; }
   .dock { width: min(62vw, 26em); }
 }
 #nogl { position: fixed; inset: 0; display: grid; place-items: center; padding: 2em; margin: 0; background: #171a46; color: #fff3dc; font: 600 1.1em/1.5 system-ui, sans-serif; text-align: center; }
+
+/* the number of the track, small, under the title and on the result card */
+p.seed { margin: .2em 0 0; font-size: .72em; letter-spacing: .06em; opacity: .85; text-transform: none; }

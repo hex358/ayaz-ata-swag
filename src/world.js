@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { CHUNK, VIEW_AHEAD, MODES, PALETTES } from './config.js';
-import { rng } from './util.js';
+import { rng } from './rng.js';
 import { centerX, halfWidth, terrainY, addRamp, dropRamps, dropLanes, rampH } from './course.js';
 import * as P from './props.js';
 import { QuadBuilder, matrix, merge, put, cyl, octa } from './geo.js';
-import { planChunk, zoneIndex } from './spawner.js';
+import { planChunk, zoneIndex, setLine, setRun, placeQuestTarget } from './spawner.js';
 import { toon, tones, noInk, LOOK } from './post.js';
 import { extras } from './world-extra.js';
 
@@ -102,8 +102,18 @@ export class World {
     this.modeId = modeId;
     this.seed = seed;
     this.pool = pool;
+    // the line and its bends come from the seed, before any chunk is built
+    setLine(seed);
+    setRun(modeId, seed, opts);
     this.pal = PALETTES[MODES[modeId].palette];
     this.update(d, 0, true);
+  }
+
+  // a place for a quest target on this run: { x, y, z, u, d } (see spawner.js placeQuestTarget)
+  questTarget(kind) {
+    const p = placeQuestTarget(kind);
+    const x = centerX(p.d) + p.u;
+    return { ...p, x, y: terrainY(x, p.d), z: -p.d };
   }
 
   drop(i) {
@@ -210,12 +220,15 @@ export class World {
     }
 
     // scenery on the banks
-    const treeN = [7, 18, 10][zone];
+    const treeN = Math.round([7, 18, 10][zone] * (plan.forest || 1));
+    const cl = plan.clearing;
     for (let k = 0; k < treeN; k++) {
       const side = r.chance(0.5) ? 1 : -1;
       const d = d0 + r.range(0, CHUNK);
       const a = r.range(3.5, 44);
       if (plan.houses.some((h) => h.side === side && Math.abs(h.d - d) < 10 && a < 17)) continue;
+      // a clearing in the forest, drawn from the seed
+      if (cl && cl.side === side && Math.abs(cl.d - d) < cl.len && a < cl.depth) continue;
       place(r.pick(this.proto.spruce), X(side * (halfWidth(d, side) + a), d), d, r.range(0, 6), r.range(0.75, 1.35), 0.3);
     }
     for (let k = 0; k < (zone === 0 ? 7 : 2); k++) {

@@ -6,6 +6,8 @@ export const LANGS = ['ru', 'kk', 'en'];
 const S = {
   ru: {
     sub: 'Шымбулак · в ночь на 2027',
+    track: 'Трасса', tr_day: 'Трасса дня', tr_new: 'Новый заезд', tr_url: 'Трасса по ссылке', seed_n: 'трасса №{n}',
+    trd_day: 'Сегодня у всех одна и та же гора. Сравните, кто быстрее.', trd_new: 'Новые повороты, арки, дома и погода. Номер трассы можно отправить другу.', trd_url: 'Эту трассу тебе прислали. Номер тот же, гора та же.',
     play: 'Играть', mode: 'Режим', music: 'Музыка', board: 'Доска', records: 'Рекорды', lang: 'Язык',
     hero: 'Герой', hero_ayaz: 'Аяз Ата', hero_snow: 'Снегурочка',
     hd_ayaz: 'Аяз Ата везёт подарки сам. Обычная ночь.',
@@ -54,6 +56,8 @@ const S = {
   },
   kk: {
     sub: 'Шымбұлақ · 2027 жылға қараған түн',
+    track: 'Трасса', tr_day: 'Күн трассасы', tr_new: 'Жаңа сапар', tr_url: 'Сілтемедегі трасса', seed_n: '№{n} трасса',
+    trd_day: 'Бүгін бәріне бір тау. Кім жылдам екенін салыстырыңдар.', trd_new: 'Жаңа бұрылыстар, аркалар, үйлер мен ауа райы. Трасса нөмірін досыңа жібер.', trd_url: 'Бұл трассаны саған жіберді. Нөмір бір, тау да бір.',
     play: 'Ойнау', mode: 'Режим', music: 'Музыка', board: 'Тақтай', records: 'Рекордтар', lang: 'Тіл',
     hero: 'Кейіпкер', hero_ayaz: 'Аяз Ата', hero_snow: 'Ақшақар',
     hd_ayaz: 'Аяз Ата сыйлықтарды өзі апарады. Әдеттегі түн.',
@@ -102,6 +106,8 @@ const S = {
   },
   en: {
     sub: 'Shymbulak · New Year night 2027',
+    track: 'Track', tr_day: 'Track of the day', tr_new: 'New run', tr_url: 'Shared track', seed_n: 'track #{n}',
+    trd_day: 'Everyone rides the same mountain today. See who is faster.', trd_new: 'New bends, arches, houses and weather. Send the track number to a friend.', trd_url: 'Someone sent you this track. Same number, same mountain.',
     play: 'Play', mode: 'Mode', music: 'Music', board: 'Board', records: 'Records', lang: 'Language',
     hero: 'Rider', hero_ayaz: 'Ayaz Ata', hero_snow: 'Snow Maiden',
     hd_ayaz: 'Ayaz Ata carries the gifts himself. A normal night.',

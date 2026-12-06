@@ -1,6 +1,7 @@
-import { CHUNK, MODES, ZONES } from './config.js';
-import { rng, clamp, lerp } from './util.js';
-import { halfWidth } from './course.js';
+import { CHUNK, MODES, ZONES, PHYS, AURORAS } from './config.js';
+import { clamp, lerp } from './util.js';
+import { rng, sub, nextSeed } from './rng.js';
+import { halfWidth, LINE, centerX } from './course.js';
 
 // Pure data: which obstacles, kickers, houses and pickups a chunk holds.
 // Positions use u (metres from the piste centreline) and d (metres downhill).
@@ -192,6 +193,7 @@ export function planChunk(i, modeId, seed, pool = ['milk'], opts = {}) {
     const late = (!P.event && !!eventAt(i - 1, modeId, seed, opts)) || twoRamps(i, modeId, seed);
     // tall: an arch just past the lip of a kicker, where every flight off it
     // still passes. from: the middle of that kicker; land: where the flight ends.
+    clearLine(P);
     for (const [u, d, tall, from, land] of late ? want.slice(n ? -1 : 9) : want.slice(0, n)) P.arches.push(tall ? { u, d, w: tall + 1, tall, from, land } : spot(P, u, d, kind === 'tutorial' || kind === 'start' ? 10 : aw));
     chain(P, i, modeId, seed, pool, opts);
     if (opts.find && want[1] && i === findChunk(modeId, seed, opts)) P.find = spot(P, want[1][0], want[1][1], 3);
@@ -274,10 +276,13 @@ export function planChunk(i, modeId, seed, pool = ['milk'], opts = {}) {
     }
   }
 
-  // houses
+  // Houses, drawn from the seed: one or two a chunk, and now and then a
+  // village of three. Forest clearings open beside the piste; the banks are
+  // thicker or thinner from chunk to chunk.
+  const g = sub(seed, 4000 + i);
   let count = 0;
-  if (modeId === 'delivery') count = i % 2 ? 1 : 2;
-  else count = i % 2;
+  if (modeId === 'delivery') count = g.chance(0.14) ? 3 : g.chance(0.5) ? 1 : 2;
+  else count = g.chance(0.5) ? 1 : 0;
   const side = r.chance(0.5) ? 1 : -1;
   const hk = () => (r.chance(zone === 1 ? 0.2 : 0.5) ? 'yurt' : 'chalet');
   if (count === 1) P.houses.push({ side, d: d0 + r.range(34, 60), kind: hk() });
@@ -285,6 +290,12 @@ export function planChunk(i, modeId, seed, pool = ['milk'], opts = {}) {
     P.houses.push({ side, d: d0 + 34, kind: hk() });
     P.houses.push({ side: -side, d: d0 + 70, kind: hk() });
   }
+  if (count === 3) {
+    P.village = true;
+    P.houses.push({ side, d: d0 + 22, kind: hk() }, { side: -side, d: d0 + 46, kind: hk() }, { side, d: d0 + 72, kind: hk() });
+  }
+  P.forest = g.range(0.6, 1.5);
+  if (g.chance(0.35)) P.clearing = { side: g.chance(0.5) ? 1 : -1, d: d0 + g.range(15, 65), len: g.range(12, 22), depth: g.range(14, 26) };
   return arches();
 }
 
@@ -352,3 +363,166 @@ const pattern = {
     return [u0, ds + 6];
   },
 };
+
+// ---------------------------------------------------------------------------
+// The run from one seed: the line, the weather, a safe way through every row
+// of obstacles, and a check that the night can be won.
+
+// The line: two waves of bends and two of bumps, drawn from the seed and
+// flattened until a rider at top speed can still hold it.
+const SLOPE_MAX = 0.27; // sideways metres per metre downhill
+const CURVE_MAX = 0.0024; // how fast that may change
+export function setLine(seed) {
+  const r = sub(seed, 1);
+  Object.assign(LINE, {
+    a1: r.range(17, 30), f1: r.range(175, 245), p1: r.range(0, 6.28),
+    a2: r.range(6, 13), f2: r.range(68, 98), p2: r.range(0, 6.28),
+    b1: r.range(3, 6), g1: r.range(60, 90), q1: r.range(0, 6.28),
+    b2: r.range(1.4, 2.8), g2: r.range(26, 38), q2: r.range(0, 6.28),
+    w: r.range(0, 6.28),
+  });
+  // repair: soften the bends until the steepest one is rideable
+  for (let k = 0; k < 12; k++) {
+    const m = lineStats();
+    const f = Math.min(1, SLOPE_MAX / m.slope, CURVE_MAX / m.curve);
+    if (f >= 1) break;
+    LINE.a1 *= f * 0.98;
+    LINE.a2 *= f * 0.98;
+  }
+  return lineStats();
+}
+export function lineStats(len = MODES.delivery.len + CHUNK) {
+  let slope = 0;
+  let curve = 0;
+  for (let d = 0; d < len; d += 4) {
+    const s0 = (centerX(d + 2) - centerX(d - 2)) / 4;
+    const s1 = (centerX(d + 6) - centerX(d + 2)) / 4;
+    slope = Math.max(slope, Math.abs(s0));
+    curve = Math.max(curve, Math.abs(s1 - s0) / 4);
+  }
+  return { slope, curve };
+}
+
+// Weather: how hard it snows, how bright the northern lights are and which
+// colours they take. Kind nights only: never a blizzard that hides the piste.
+export function weather(seed) {
+  const r = sub(seed, 2);
+  const snow = r.pick([0.25, 0.5, 0.75, 1, 1]);
+  return { snow, aurora: r.range(0.45, 1.25), hue: r.int(0, AURORAS.length - 1), wind: r.range(-1.2, 1.2) };
+}
+
+// A safe line: at every row of obstacles there is a gap a rider fits through.
+// Where a row closes the piste, the obstacle nearest the middle goes.
+// A fence is hopped, so it never closes a row.
+const GAP = 3;
+function clearLine(P) {
+  for (let guard = 0; guard < 8; guard++) {
+    const shut = P.obstacles.find((o) => o.type !== 'fence' && !gapAt(P, o.d));
+    if (!shut) return;
+    const row = P.obstacles.filter((o) => o.type !== 'fence' && Math.abs(o.d - shut.d) < 2);
+    row.sort((a, b) => Math.abs(a.u) - Math.abs(b.u));
+    P.obstacles.splice(P.obstacles.indexOf(row[0]), 1);
+    stats.repairs++;
+  }
+}
+const span = [];
+function gapAt(P, d) {
+  const hw = halfWidth(d) - 1;
+  span.length = 0;
+  for (const o of P.obstacles) if (o.type !== 'fence' && Math.abs(o.d - d) < 2) span.push(o);
+  span.sort((a, b) => a.u - b.u);
+  let x = -hw;
+  for (const o of span) {
+    const rad = (o.w ? o.w / 2 : 1.3) + 0.6;
+    if (o.u - rad - x >= GAP) return true;
+    x = Math.max(x, o.u + rad);
+  }
+  return hw - x >= GAP;
+}
+const stats = { repairs: 0 };
+
+// The whole delivery from one seed, checked. ok is false when the night
+// would be unfair; fairSeed then moves on to the next seed in a fixed order,
+// so a shared seed still gives everyone the same track.
+export function validateRun(seed, opts = {}) {
+  const modeId = 'delivery';
+  setLine(seed);
+  const line = lineStats();
+  stats.repairs = 0;
+  const end = MODES.delivery.len / CHUNK;
+  const issues = [];
+  let arches = 0;
+  let prev = null;
+  let houses = 0;
+  let kickers = 0;
+  let est = 0;
+  const allHouses = [];
+  const ramps = [];
+  for (let i = 0; i <= end; i++) {
+    const P = planChunk(i, modeId, seed, ['milk'], opts);
+    arches += P.arches.length;
+    for (const a of P.arches) {
+      if (prev) {
+        const lim = Math.max(2.5, 0.3 * (a.d - (prev.land || prev.d)));
+        if (Math.abs(a.u - prev.u) > lim + 0.05) issues.push('arch out of reach at ' + Math.round(a.d));
+      }
+      prev = a;
+    }
+    for (const h of P.houses) allHouses.push(h.d);
+    houses += P.houses.length;
+    for (const r of P.ramps) if (!r.hop) ramps.push(r.d);
+    for (let d = i * CHUNK; d < (i + 1) * CHUNK; d += 2) if (!gapAt(P, d)) issues.push('no safe line at ' + d);
+    // the clock: a rider holding the zone speed, slowed a little by the bends
+    if (i < end) est += CHUNK / (ZONES[zoneIndex(i * CHUNK, modeId)].base * (1 - 0.6 * line.slope * line.slope));
+  }
+  // a gift thrown off a kicker needs a house within reach of the landing
+  for (const d of ramps) {
+    kickers++;
+    if (!allHouses.some((h) => h > d - 10 && h < d + 160)) issues.push('kicker without a house at ' + Math.round(d));
+  }
+  if (arches !== MODES.delivery.arches) issues.push('arches ' + arches);
+  if (est > MODES.delivery.time - 15) issues.push('too long: ' + Math.round(est) + ' s');
+  if (line.slope > SLOPE_MAX + 0.01) issues.push('bend too sharp');
+  return { seed, ok: !issues.length, arches, houses, kickers, est: Math.round(est), slope: +line.slope.toFixed(3), repairs: stats.repairs, issues };
+}
+export function fairSeed(seed, opts = {}) {
+  let s = seed;
+  for (let k = 0; k < 20; k++) {
+    const v = validateRun(s, opts);
+    if (v.ok) return v;
+    s = nextSeed(s);
+  }
+  return validateRun(2027, opts);
+}
+
+// For the letters: a place on this run's piste where a quest target can
+// stand. kind 'lost' a quiet spot on the line, 'house' a house that waits for
+// a gift, 'fork' the mouth of a fork. Returns { i, u, d, side? } in piste
+// coordinates (u metres from the centreline, d metres downhill), the same
+// place for the same seed and kind.
+const run = { modeId: 'delivery', seed: 1, opts: {} };
+export function setRun(modeId, seed, opts = {}) {
+  run.modeId = modeId;
+  run.seed = seed;
+  run.opts = opts;
+}
+export function placeQuestTarget(kind = 'lost', modeId = run.modeId, seed = run.seed, opts = run.opts) {
+  const end = modeId === 'delivery' ? MODES.delivery.len / CHUNK : 44;
+  const r = sub(seed, 100 + kind.length * 7 + kind.charCodeAt(0));
+  const from = 6 + r.int(0, 6);
+  for (let k = 0; k < end; k++) {
+    const i = from + ((k + r.int(0, end)) % (end - from - 2));
+    const P = planChunk(i, modeId, seed, ['milk'], opts);
+    if (kind === 'house' && P.houses.length) {
+      const h = r.pick(P.houses);
+      return { i, d: h.d, side: h.side, u: h.side * (halfWidth(h.d) + 6), kind: h.kind };
+    }
+    if (kind === 'fork' && P.event && !P.event.part) return { i, d: i * CHUNK + 20, side: P.event.side, u: 0, type: P.event.type };
+    if (kind !== 'house' && kind !== 'fork' && P.kind === 'mix' && !P.event) {
+      const d = i * CHUNK + 30 + r.range(0, 20);
+      const p = spot(P, r.range(-6, 6), d, 3);
+      if (gapAt(P, p.d)) return { i, u: p.u, d: p.d };
+    }
+  }
+  return { i: 20, u: 0, d: 20 * CHUNK + 40 };
+}

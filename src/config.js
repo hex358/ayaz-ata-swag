@@ -157,3 +157,12 @@ export const PALETTES = {
     snow: 0xffffff, snowShade: 0xbfd6f2, stars: 0, rim: 0x7c7c74, pool: 0,
   },
 };
+
+// Northern lights by the weather of a run: the colour at the foot of the
+// curtain and at its top. Seed 2027 has the first pair.
+export const AURORAS = [
+  [[0.25, 1.0, 0.62], [0.75, 0.35, 1.0]],
+  [[0.3, 0.95, 0.85], [0.35, 0.55, 1.0]],
+  [[0.55, 1.0, 0.45], [1.0, 0.55, 0.45]],
+  [[1.0, 0.8, 0.4], [0.45, 0.85, 1.0]],
+];
