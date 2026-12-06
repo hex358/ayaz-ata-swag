@@ -362,9 +362,9 @@ export class Level {
     if (A && A.p.safe && o.solid && Math.abs(o.u ?? 0) < this.track.halfWidthBase(o.s) * 0.8) return true;
     for (const L of P.levels) {
       const ds = o.s - L.s;
-      if (ds < -130 || ds > 30) continue;
-      if (o.type === 'kicker' && ds > -50 && ds < 4) return true;
-      if (o.type === 'fence' && ds > -32 && ds < 10) return true;
+      if (ds < -130 || ds > 60) continue;
+      if (o.type === 'kicker' && ds > -75 && ds < 4) return true; // land before the arch, not in it
+      if (o.type === 'fence' && ds > -40 && ds < 60) return true; // a fence gap right after an arch would force a choice
       for (const g of L.gates) {
         const du = Math.abs((o.u ?? 0) - g.u);
         if (o.type === 'ratrak' && ds > -130 && ds < 20 && du < g.w / 2 + 4) return true;

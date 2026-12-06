@@ -145,6 +145,41 @@ try {
     check(p._errors.length === 0, `${map}: no console errors ` + p._errors.slice(0, 3).join(' | '));
     await p.close();
   }
+  // 5c. «60 арок»: the mode is on the title, a missed arch brings you back softly, the last arches lead to the result
+  {
+    const p = await open('/?mode=arches&autostart=1&debug=arch&at=12', 'arches-retry');
+    await sleep(2500);
+    const hasMode = await p.evaluate(() => !!document.querySelector('[data-m="arches"]'));
+    check(hasMode, 'arches: «60 арок» button is on the title');
+    // ride far off the line: the arch is missed, the run puts the rider back before it
+    await p.evaluate(() => { const g = window.__app.game; g.player.pos.x += 34; });
+    let r = null;
+    for (let i = 0; i < 24; i++) {
+      await sleep(500);
+      r = await p.evaluate(() => { const g = window.__app.game; return { mode: g.mode, level: g.run && g.run.level, retries: g.run && g.run.retries, s: g.player.s, state: window.__app.state }; });
+      if (r.retries > 0 && r.s < 1250) break;
+    }
+    log('arches retry', JSON.stringify(r));
+    check(r && r.mode === 'arches' && r.retries >= 1 && r.level === 12 && r.state === 'play', 'arches: a missed arch sends the rider back to the last one');
+    check(p._errors.length === 0, 'arches-retry: no console errors ' + p._errors.slice(0, 3).join(' | '));
+    await p.close();
+  }
+  {
+    const p = await open('/?mode=arches&autostart=1&bot=1&debug=arch&at=57', 'arches-end');
+    let st = null, shot = false;
+    for (let i = 0; i < 80; i++) {
+      await sleep(1000);
+      st = await p.evaluate(() => { const a = window.__app, g = a.game; return { state: a.state, level: g.run && g.run.level, passed: g.arches.passed, hud: !document.getElementById('archc').hidden }; });
+      if (!shot && st.passed >= 1) { shot = true; await p.screenshot({ path: `${SHOTS}/smoke-arches.png` }); check(st.hud, 'arches: the level counter is on the HUD'); }
+      if (st.state === 'result') break;
+    }
+    log('arches end', JSON.stringify(st));
+    check(st && st.state === 'result' && st.level > 60, 'arches: the bot rides through the last arches to the result');
+    await sleep(800);
+    await p.screenshot({ path: `${SHOTS}/smoke-arches-result.png` });
+    check(p._errors.length === 0, 'arches-end: no console errors ' + p._errors.slice(0, 3).join(' | '));
+    await p.close();
+  }
   // 6. phone layout
   {
     const p = await browser.newPage();

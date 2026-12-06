@@ -13,10 +13,10 @@ import { t as tr } from '../ui/i18n.js';
 
 const RISE = 0.9;          // beam arc rise, m
 const BEAM_Y = 5.42;       // beam centre height at the posts
-const POST_HALF = 0.24;    // half thickness of a post
+const POST_HALF = 0.28;    // half thickness of a post
 const PLATE_Y = 4.85;      // number plate centre
 const CROWN_Y = 7.2;       // shanyrak centre
-const BULBS_BEAM = 13, BULBS_POST = 6, BULBS = BULBS_BEAM + BULBS_POST * 2;
+const BULBS_BEAM = 21, BULBS_POST = 7, BULBS = BULBS_BEAM + BULBS_POST * 2;
 const ROPE = 2.9;          // swaying sign: rope length
 const WARM = [PAL.lantern, PAL.garlandB, PAL.garlandA, PAL.windowGlow];
 
@@ -126,6 +126,32 @@ function feltTexture() {
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
+/** the same felt for the beam: horns side by side, tiles along the beam */
+function bandTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  const css = (v) => '#' + new THREE.Color(v).getHexString();
+  g.fillStyle = css(PAL.feltOrnament); g.fillRect(0, 0, 256, 64);
+  g.fillStyle = css(PAL.ornament); g.fillRect(0, 3, 256, 4); g.fillRect(0, 57, 256, 4);
+  g.strokeStyle = css(PAL.felt); g.lineWidth = 5; g.lineCap = 'round';
+  for (const cx of [64, 192]) {
+    for (const sd of [-1, 1]) {
+      g.beginPath();
+      for (let i = 0; i <= 26; i++) {
+        const u = i / 26, a = Math.PI + u * Math.PI * 2.2, r = 15 * (1 - u * 0.7);
+        const x = cx + sd * 15 + sd * Math.cos(a) * r, y = 34 + Math.sin(a) * r;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    g.fillStyle = css(PAL.ornament);
+    g.beginPath(); g.moveTo(cx + 64, 20); g.lineTo(cx + 72, 32); g.lineTo(cx + 64, 44); g.lineTo(cx + 56, 32); g.closePath(); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
 /** 8 x 8 atlas of felt number plates 1..64 */
 function plateAtlas() {
   const W = 160, H = 100;
@@ -175,13 +201,18 @@ function merge(list) {
 const at = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 /** a curved beam over a unit span (x in -0.5..0.5); y is absolute so scaling x keeps the rise */
-function beamGeo(y0, h, d, rise) {
-  const seg = 18, pos = [], nor = [];
+function beamGeo(y0, h, d, rise, frontOnly = false, repeat = 1) {
+  const seg = 18, pos = [], nor = [], uv = [];
   const P = (xu, dy, dz) => [xu, y0 + rise * Math.cos(Math.PI * xu) + dy, dz];
-  const quad = (a, b, c, e, n) => { pos.push(...a, ...b, ...c, ...a, ...c, ...e); for (let i = 0; i < 6; i++) nor.push(...n); };
+  const quad = (a, b, c, e, n) => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...e); for (let i = 0; i < 6; i++) nor.push(...n);
+    const U = (p) => (p[0] + 0.5) * repeat, V = (p) => (p[1] - y0 - rise * Math.cos(Math.PI * p[0])) / h + 0.5;
+    for (const p of [a, b, c, a, c, e]) uv.push(U(p), V(p));
+  };
   for (let i = 0; i < seg; i++) {
     const a = -0.5 + i / seg, b = -0.5 + (i + 1) / seg;
     const ny = 1, nz = 1;
+    if (frontOnly) { quad(P(a, -h / 2, d / 2), P(b, -h / 2, d / 2), P(b, h / 2, d / 2), P(a, h / 2, d / 2), [0, 0, nz]); continue; }
     // counter-clockwise seen from outside: top, bottom, front (+z, toward the rider), back
     quad(P(a, h / 2, d / 2), P(b, h / 2, d / 2), P(b, h / 2, -d / 2), P(a, h / 2, -d / 2), [0, ny, 0]);
     quad(P(a, -h / 2, -d / 2), P(b, -h / 2, -d / 2), P(b, -h / 2, d / 2), P(a, -h / 2, d / 2), [0, -ny, 0]);
@@ -191,7 +222,7 @@ function beamGeo(y0, h, d, rise) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeBoundingSphere();
   return g;
 }
@@ -210,6 +241,7 @@ function assets() {
   if (ASSETS) return ASSETS;
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const felt = new THREE.MeshStandardMaterial({ map: feltTexture(), roughness: 0.95, metalness: 0 });
+  const band = new THREE.MeshStandardMaterial({ map: bandTexture(), roughness: 0.95, metalness: 0 });
   const plateMat = new THREE.MeshStandardMaterial({ map: plateAtlas(), roughness: 0.9, metalness: 0 });
   plateMat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute vec2 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vMapUv * 0.125 + aCell;\n#endif');
@@ -219,13 +251,14 @@ function assets() {
   const rayMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   ASSETS = {
     // a post: wood core and top block / felt bands / gold finial and rings / snow cap and mound
-    postWood: merge([[box(0.4, 6.6, 0.4), at(0, 2.1, 0)], [box(0.6, 0.24, 0.6), at(0, 5.5, 0)]]),
-    postFelt: merge([[box(0.48, 1.0, 0.48), at(0, 1.45, 0)], [box(0.48, 1.0, 0.48), at(0, 3.75, 0)]]),
+    postWood: merge([[box(0.48, 6.6, 0.48), at(0, 2.1, 0)], [box(0.7, 0.26, 0.7), at(0, 5.5, 0)]]),
+    postFelt: merge([[box(0.56, 1.0, 0.56), at(0, 1.45, 0)], [box(0.56, 1.0, 0.56), at(0, 3.75, 0)]]),
     postGold: merge([[new THREE.ConeGeometry(0.15, 0.34, 6), at(0, 5.95, 0)], [new THREE.SphereGeometry(0.1, 8, 6), at(0, 6.16, 0)],
-      ...[0.92, 1.98, 3.22, 4.28].map((y) => [box(0.53, 0.06, 0.53), at(0, y, 0)])]),
-    postSnow: merge([[box(0.7, 0.12, 0.7), at(0, 5.68, 0)], [new THREE.SphereGeometry(0.55, 9, 5), at(0, 0, 0, 0, 0, 0, 1, 0.35, 1)]]),
-    beamWood: beamGeo(BEAM_Y, 0.34, 0.36, RISE),
-    beamSnow: beamGeo(BEAM_Y + 0.23, 0.12, 0.42, RISE),
+      ...[0.92, 1.98, 3.22, 4.28].map((y) => [box(0.61, 0.06, 0.61), at(0, y, 0)])]),
+    postSnow: merge([[box(0.8, 0.12, 0.8), at(0, 5.69, 0)], [new THREE.SphereGeometry(0.62, 9, 5), at(0, 0, 0, 0, 0, 0, 1, 0.35, 1)]]),
+    beamWood: beamGeo(BEAM_Y, 0.4, 0.38, RISE),
+    beamSnow: beamGeo(BEAM_Y + 0.26, 0.12, 0.44, RISE),
+    beamBand: beamGeo(BEAM_Y, 0.3, 0.42, RISE, true, 6),
     horn: hornGeo(),
     // the centre: shanyrak ring with crossed bars, the plate frame and its ropes / gold rays / the felt plate
     crownWood: merge([
@@ -240,13 +273,13 @@ function assets() {
       return [new THREE.ConeGeometry(0.09, 0.34, 4), at(Math.cos(a) * 0.98, CROWN_Y + Math.sin(a) * 0.98, 0, 0, 0, a - Math.PI / 2)];
     }).concat([[new THREE.SphereGeometry(0.13, 8, 6), at(0, CROWN_Y, 0.05)]])),
     plate: new THREE.PlaneGeometry(1.86, 1.12).translate(0, PLATE_Y, 0.04),
-    bulb: new THREE.OctahedronGeometry(0.1, 0).scale(1, 1.35, 1),
+    bulb: new THREE.IcosahedronGeometry(0.1, 0).scale(1, 1.25, 1),
     snowball: new THREE.IcosahedronGeometry(1, 1),
     pole: new THREE.CylinderGeometry(0.09, 0.11, 4.7, 6).translate(0, 2.35, 0),
     bar: new THREE.BoxGeometry(9.6, 0.14, 0.14),
     rope: new THREE.BoxGeometry(0.04, ROPE, 0.04).translate(0, -ROPE / 2, 0),
     board: new THREE.BoxGeometry(2.0, 0.9, 0.1),
-    felt, plateMat, bulbMat, rayMat,
+    felt, band, plateMat, bulbMat, rayMat,
     hornMat: mat(PAL.ornament, { side: THREE.DoubleSide }),
   };
   return ASSETS;
@@ -292,7 +325,7 @@ export class Arches {
     };
     const wood = mat(PAL.wood), woodDark = mat(PAL.woodDark), gold = mat(PAL.ornament), snow = mat(PAL.snow);
     const post = [inst(A.postWood, wood, G * 2), inst(A.postFelt, A.felt, G * 2), inst(A.postGold, gold, G * 2), inst(A.postSnow, snow, G * 2)];
-    const beam = [inst(A.beamWood, wood, G), inst(A.beamSnow, snow, G)];
+    const beam = [inst(A.beamWood, wood, G), inst(A.beamSnow, snow, G), inst(A.beamBand, A.band, G)];
     const horn = inst(A.horn, A.hornMat, G * 2);
     const crown = inst(A.crownWood, woodDark, G);
     this.rays = inst(A.crownGold, A.rayMat, G);
@@ -311,7 +344,7 @@ export class Arches {
         const px = g.posts[k].x, pz = g.posts[k].z;
         _m2.compose(_p.set(px, g.y, pz), _qy, _s.set(1, 1, 1));
         for (const m of post) m.setMatrixAt(i * 2 + k, _m2);
-        _m2.compose(_p.set(px, g.y, pz), _qy, _s.set(sd, 1, 1));
+        _m2.compose(_p.set(px, g.y + 5.45 * (1 - 1.45), pz), _qy, _s.set(sd * 1.45, 1.45, 1.45));
         horn.setMatrixAt(i * 2 + k, _m2);
       });
       const num = Math.min(64, g.n) - 1;
@@ -321,11 +354,12 @@ export class Arches {
       for (let b = 0; b < BULBS; b++) {
         if (b < BULBS_BEAM) {
           const xu = -0.5 + (b + 0.5) / BULBS_BEAM;
-          _p.set(xu * span, BEAM_Y + RISE * Math.cos(Math.PI * xu) - 0.26 - 0.18 * Math.sin(Math.PI * (b + 0.5) / BULBS_BEAM), 0.22);
+          const sag = Math.sin(Math.PI * frac((b + 0.5) / 7)); // three little swags
+          _p.set(xu * span, BEAM_Y + RISE * Math.cos(Math.PI * xu) - 0.3 - 0.32 * sag, 0.26);
         } else {
           const k = b - BULBS_BEAM, sd = k < BULBS_POST ? -1 : 1, j = k % BULBS_POST;
           const a = j * 1.15 + (sd > 0 ? 0.6 : 0);
-          _p.set(sd * (g.w / 2 + POST_HALF) + Math.cos(a) * 0.34, 4.9 - j * 0.78, Math.sin(a) * 0.34);
+          _p.set(sd * (g.w / 2 + POST_HALF) + Math.cos(a) * 0.4, 4.95 - j * 0.68, Math.sin(a) * 0.4);
         }
         _p.applyMatrix4(_m);
         _m2.makeTranslation(_p.x, _p.y, _p.z);
@@ -422,14 +456,23 @@ export class Arches {
   }
 
   _check(dt, game, P) {
-    const L = this.levels[this.next - 1];
-    if (!L) return;
+    let L = this.levels[this.next - 1];
+    if (!L || L.state !== 0) return; // (a soft retry is on its way)
     const teleported = Math.abs(P.s - (this.lastS ?? P.s)) > 8;
     this.lastS = P.s;
     if (this.fresh || teleported) {
-      for (const g of L.gates) g.dPrev = (P.pos.x - g.x) * g.fx + (P.pos.z - g.z) * g.fz;
       this.fresh = false;
-      if (P.s > L.s + 12) this._miss(L, game); // a house visit carried the rider past it
+      // a jump ahead (debug start, a house visit) skips the arches behind the rider with one soft cue
+      if (P.s > L.s + 6) {
+        if (game.run) { this._miss(L, game); return; }
+        let k = 0;
+        while (L && P.s > L.s + 6) { L.state = 2; this.missed++; this._paintLevel(L); k++; L = this.levels[L.n]; }
+        this.next = L ? L.n : this.levels.length + 1;
+        if (k) { game.audio.sfx('uiBack'); game.ui.toast(tr('arch_missed'), 'ice'); }
+        if (!L) return;
+        this._paintLevel(L);
+      }
+      for (const g of L.gates) g.dPrev = (P.pos.x - g.x) * g.fx + (P.pos.z - g.z) * g.fz;
       return;
     }
     for (const g of L.gates) {
@@ -443,6 +486,7 @@ export class Arches {
       }
       if (g.dPrev < 0 && d >= 0) {
         if (Math.abs(lat) < g.w / 2 - 0.15 && P.pos.y - g.y < 6.4) { this._pass(L, g, game, P); return; }
+        this.lastCross = { n: L.n, lane: g.lane, lat: +lat.toFixed(1), w: g.w, dy: +(P.pos.y - g.y).toFixed(1), st: P.state }; // (for the test bot log)
       }
       g.dPrev = d;
     }
@@ -477,6 +521,7 @@ export class Arches {
 
   _miss(L, game) {
     L.state = 2;
+    L.why = this.lastCross && this.lastCross.n === L.n ? this.lastCross : { none: true, p: [+game.player.pos.x.toFixed(1), +game.player.s.toFixed(0)], g: L.gates.map((g) => +g.x.toFixed(1)), st: game.player.state };
     this.missed++;
     this._paintLevel(L);
     game.audio.sfx('uiBack');
@@ -634,7 +679,7 @@ export class Arches {
         this.time = t0;
         if (m.kind === 'sign' && q.low > 1.6) continue;
         const r = m.kind === 'sign' ? 1.1 : m.r;
-        out.push({ ds, x0: q.x - r - 1.3, x1: q.x + r + 1.3 });
+        out.push({ ds, x0: q.x - r - 1.3, x1: q.x + r + 1.3, soft: true });
         if (m.kind === 'sign') { const cx = this.track.cx(m.sA) + m.u; out.push({ ds, x0: cx - 5.5, x1: cx - 3.9 }, { ds, x0: cx + 3.9, x1: cx + 5.5 }); }
       }
     }

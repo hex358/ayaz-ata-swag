@@ -356,7 +356,8 @@ class App {
       const quest = g.world.entities.find((e) => e.alive && e.quest && e.s - P.s > 3 && e.s - P.s < 70 && laneOf(e.x, e.s) === lane);
       // the next arch in our lane comes first when it is nearer than the house
       const gate = g.arches.botGate(P, lane);
-      if (gate && gate.s - P.s > -1 && gate.s - P.s < 90 && (!house || g.mode === 'three' || gate.s < house.s)) { target = gate.x; look = Math.max(6, gate.s - P.s); }
+      const aimGate = gate && gate.s - P.s > -1 && gate.s - P.s < 90 && (!house || g.mode === 'three' || gate.s < house.s);
+      if (aimGate) { target = gate.x; look = Math.max(6, gate.s - P.s); }
       else if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
       else if (quest) { target = quest.x; look = Math.max(6, quest.s - P.s); }
       else for (const e of g.world.entities) {
@@ -377,24 +378,34 @@ class App {
         obs.push(o.fence ? { ds, x0: o.fence.x0 - 1.3, x1: o.fence.x1 + 1.3 } : { ds, x0: o.x - (o.r || 1) - 1.4, x1: o.x + (o.r || 1) + 1.4 });
       }
       g.arches.botObstacles(P, obs);
+      if (aimGate) for (let i = obs.length - 1; i >= 0; i--) if (obs[i].ds > gate.s - P.s + 1) obs.splice(i, 1); // the arch first, what lies beyond it later
       if (obs.length) {
         const lineAt = (tx, ds) => P.pos.x + (tx - P.pos.x) * Math.min(1, ds / look);
-        const margin = (tx) => Math.min(...obs.map((o) => { const lx = lineAt(tx, o.ds); return lx < o.x0 ? o.x0 - lx : lx > o.x1 ? lx - o.x1 : -Math.min(lx - o.x0, o.x1 - lx); }));
-        if (margin(target) < 0) {
+        // friendly movers only bump: they count less than trees, and never more than the arch itself
+        const gap = (o, tx) => { const lx = lineAt(tx, o.ds); return lx < o.x0 ? o.x0 - lx : lx > o.x1 ? lx - o.x1 : -Math.min(lx - o.x0, o.x1 - lx); };
+        const margin = (tx, soft = false) => Math.min(1e9, ...obs.filter((o) => !!o.soft === soft).map((o) => gap(o, tx)));
+        if (margin(target) < 0 || margin(target, true) < 0) {
           let bestT = target, bestCost = Infinity;
-          for (const o of obs) for (const edge of [o.x0 - 1, o.x1 + 1]) {
-            const k = Math.min(1, o.ds / look);
-            const tx = P.pos.x + (edge - P.pos.x) / k;
-            const m = margin(tx);
-            const cost = (m < 0 ? 1000 - m * 100 : 0) + Math.abs(edge - P.pos.x) * 2 + Math.abs(tx - target) * 0.3;
+          // aiming at an arch: a clear line must still end inside its opening
+          const inGate = (tx) => (aimGate && Math.abs(tx - gate.x) > gate.w / 2 - 0.7 ? 400 + Math.abs(tx - gate.x) * 20 : 0);
+          const cand = [];
+          for (const o of obs) if (o.ds > 4) for (const edge of [o.x0 - 1, o.x1 + 1]) cand.push([edge, P.pos.x + (edge - P.pos.x) / Math.min(1, o.ds / look)]);
+          cand.push([null, target]);
+          if (aimGate) for (const f of [-0.32, -0.16, 0.16, 0.32]) cand.push([null, gate.x + f * gate.w]);
+          for (const [edge, tx] of cand) {
+            const m = margin(tx), ms = margin(tx, true);
+            const cost = (m < 0 ? 1000 - m * 100 : 0) + (ms < 0 ? 120 - ms * 25 : 0) + (edge === null ? 0 : Math.abs(edge - P.pos.x) * 2) + Math.abs(tx - target) * 0.3 + inGate(tx);
             if (cost < bestCost) { bestCost = cost; bestT = tx; }
           }
           target = bestT;
         }
       }
-      const desiredYaw = Math.atan2(target - P.pos.x, look);
-      // the edge needs ~0.25 s to bite: steer on the error, ease off on the turn already going
-      const steer = Math.max(-1, Math.min(1, (desiredYaw - P.yaw) * 3 - (P.yawRate || 0) * 0.3));
+      // already lined up inside an arch opening close in: hold the line instead of a late swerve
+      if (aimGate && gate.s - P.s < 22 && Math.abs(P.pos.x - gate.x) < gate.w / 2 - 1.2 && Math.abs(target - gate.x) < 0.01) target = P.pos.x + (gate.x - P.pos.x) * 0.35;
+      const desiredYaw = Math.atan2(target - P.pos.x, aimGate ? Math.max(look, P.speed * 0.45) : look);
+      // the edge needs ~0.25 s to bite: steer on the error, ease off on the turn already going (more at speed)
+      const steer = Math.max(-1, Math.min(1, (desiredYaw - P.yaw) * 3 - (P.yawRate || 0) * (0.3 + (aimGate ? P.speed / 70 : 0))));
+      this._botDbg = [target, look, desiredYaw, P.yaw, Math.atan2(P.vel.x, -P.vel.z), steer, obs.filter((o) => o.x0 < target + 3 && o.x1 > target - 3).map((o) => (o.soft ? 's' : 'h') + o.ds.toFixed(0) + '[' + o.x0.toFixed(1) + ',' + o.x1.toFixed(1) + ']').join(' ')]; // TEMP
       const air = P.state === 'air';
       // a kicker in our line: load the jump on the run-up, the lip pops it
       const kicker = !air && tr.ramps.some((r) => r.s0 - P.s < 16 && r.s0 + r.L - P.s > 0 && Math.abs(P.pos.x - r.x0) < r.w * 0.5 + 0.5);
