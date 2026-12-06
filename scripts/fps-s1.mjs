@@ -9,7 +9,7 @@ const browser = await puppeteer.launch({ executablePath: CHROME, headless: true,
 async function run(hide) {
   const p = await browser.newPage();
   await p.setViewport({ width: 1280, height: 720 });
-  await p.goto(`${BASE}/?mode=story&map=shymbulak&autostart=1&bot=1`, { waitUntil: 'load' });
+  await p.goto(`${BASE}/?mode=story&map=shymbulak&autostart=1&bot=1`, { waitUntil: 'load', timeout: 180000 });
   await sleep(2500);
   // count frames in the page: requestAnimationFrame ticks over each window
   const out = [];

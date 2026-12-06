@@ -33,8 +33,9 @@ for (const sh of SHOTS) {
   await p.setViewport({ width: 1440, height: 900 });
   p.on('pageerror', (e) => errs.push(sh.name + ': ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(sh.name + ': ' + m.text()); });
-  await p.goto(`${BASE}/?mode=story&map=shymbulak&autostart=1&at=${sh.s}`, { waitUntil: 'load' });
-  await sleep(1500);
+  await p.goto(`${BASE}/?mode=story&map=shymbulak&autostart=1&at=${sh.s}`, { waitUntil: 'load', timeout: 180000 });
+  // wait for the ride to start (autostart), the real mountains to load and the world to stream around the rider
+  await p.waitForFunction(() => { const a = window.__app; return a && a.state === 'play' && a.game.phase === 'ride' && a.game.world.alatau; }, { timeout: 120000, polling: 250 });
   await p.evaluate((sh) => {
     const a = window.__app, g = a.game;
     g.cfg = { ...g.cfg, night0: sh.night, night1: sh.night };
@@ -49,7 +50,7 @@ for (const sh of SHOTS) {
   }, sh);
   // let the world stream in (one chunk per frame) and the sky bake
   await sleep(sh.chase ? 3500 : 5000);
-  if (!sh.chase) await p.evaluate(() => { const g = window.__app.game; g.camRig.setCinematic(window.__shot.cam, window.__shot.look); g.camRig.snap(g.player); });
+  if (!sh.chase) await p.evaluate((sh) => { const g = window.__app.game; g.player.reset(sh.s, 0); g.player.frozen = true; g.camRig.setCinematic(window.__shot.cam, window.__shot.look); g.camRig.snap(g.player); }, sh);
   await sleep(1200);
   const st = await p.evaluate(() => ({ fps: +window.__app.fps.toFixed(0), s: +window.__app.game.player.s.toFixed(0), q: window.__app.pipeline.quality }));
   await p.screenshot({ path: `docs/shots/${PREFIX}-${sh.name}.png` });

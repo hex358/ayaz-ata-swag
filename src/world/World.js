@@ -9,6 +9,8 @@ import { mulberry32, clamp, smooth, vnoise } from './Track.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spruceParts, createRealSpruce, SPRUCE_H, treeParts, createTree } from './Trees.js';
 import { MAPS, zoneAt } from './maps.js';
+import { Alatau, loadAlatau } from './Alatau.js';
+import { Landmarks } from './Landmarks.js';
 
 const CHUNK = 60;
 const AHEAD = 460;
@@ -256,6 +258,11 @@ export class World {
     }
     this.setTemplates = new Map(); // built once per World, cloned on spawn
     this.setGeos = []; this.setTex = []; this.setMats = [];
+    // Shymbulak: the real Zailiysky Alatau around the run (open elevation data, Alatau.js) and the resort's landmarks
+    if (map.backdrop === 'alatau') {
+      this.landmarks = new Landmarks(this);
+      loadAlatau().then((D) => { if (D && !this.disposed) { this.alatau = new Alatau(scene, track, D); this._alatauHole(); } });
+    }
   }
 
   // ---------------------------------------------------------------- terrain
@@ -1458,6 +1465,8 @@ export class World {
     this.time += dt;
     this.lastS = sPlayer;
     const tr = this.track;
+    if (this.alatau) this.alatau.update(dt, sPlayer);
+    if (this.landmarks) this.landmarks.update(dt, sPlayer);
     tr.prune(sPlayer);
     // segments first (they register ramps/pockets before terrain needs them)
     const segA = Math.floor((sPlayer - BEHIND) / SEG), segB = Math.floor((sPlayer + AHEAD + 60) / SEG);
@@ -1484,7 +1493,7 @@ export class World {
         this.chunks.delete(c); changed = true;
       }
     }
-    if (changed) this._rebuildForestInstances();
+    if (changed) { this._rebuildForestInstances(); if (this.alatau) this._alatauHole(); }
 
     // animate entities
     const t = this.time;
@@ -1555,6 +1564,13 @@ export class World {
     }
   }
 
+  /** the real mountains leave a hole where the streamed terrain chunks are (contiguous run of chunk indices) */
+  _alatauHole() {
+    let lo = Infinity, hi = -Infinity;
+    for (const c of this.chunks.keys()) { if (c < lo) lo = c; if (c > hi) hi = c; }
+    if (lo <= hi) this.alatau.setHole(lo * CHUNK, (hi + 1) * CHUNK);
+  }
+
   /** Candidates around s for collision tests. */
   near(s, span = 14) {
     const out = [];
@@ -1568,6 +1584,9 @@ export class World {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.alatau) this.alatau.dispose();
+    if (this.landmarks) this.landmarks.dispose();
     this.scene.remove(this.root);
     for (const ch of this.chunks.values()) {
       ch.mesh.geometry.dispose();

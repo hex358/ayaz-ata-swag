@@ -352,7 +352,7 @@ export class Alatau {
           float fScene = 1.0 - exp(-fogDensity * fogDensity * vD * vD);
           float lowAir = 1.0 - smoothstep(1300.0, 3600.0, e);
           float fAir = 1.0 - exp(-vD * 0.00008 * (0.45 + 1.1 * lowAir));
-          float fog = mix(fScene, fAir, smoothstep(300.0, 1500.0, vD));
+          float fog = mix(fScene, fAir, smoothstep(420.0, 1300.0, vD));
           // the valley haze is bluer than the sky; at night the haze over Almaty glows warm with the city lights
           vec3 hz = mix(uHaze, uHaze * vec3(0.78, 0.82, 0.95), lowAir * smoothstep(1200.0, 6000.0, vD));
           hz = mix(hz, uCityGlow * 0.5, uNight * (1.0 - uDay) * (1.0 - smoothstep(1000.0, 1900.0, e)) * 0.55);

@@ -102,6 +102,8 @@ const S = {
   sign_hotel: { ru: 'Отель Шымбулак\n2260 м', kk: 'Шымбұлақ қонақүйі\n2260 м', en: 'Shymbulak Hotel\n2260 m' },
   sign_gondola_medeu: { ru: 'Гондола\nМедеу 4,5 км', kk: 'Гондола\nМедеу 4,5 км', en: 'Gondola\nMedeu 4.5 km' },
   sign_gully: { ru: 'Впереди овраг —\nлети!', kk: 'Алда сай —\nұш!', en: 'Gully ahead —\nfly!' },
+  // the big letters above the Shymbulak base (Landmarks.js)
+  sign_shymbulak_big: { ru: 'ШЫМБУЛАК', kk: 'ШЫМБҰЛАҚ', en: 'SHYMBULAK' },
   sign_bench: { ru: 'Пологий участок:\n↑ — разгон', kk: 'Тегіс жер:\n↑ — үдеу', en: 'Flat stretch:\n↑ — tuck' },
   sign_bench_touch: { ru: 'Пологий участок:\nедь прямо', kk: 'Тегіс жер:\nтүзу сырған', en: 'Flat stretch:\nride straight' },
   sign_karaganda: { ru: 'Қарағанды 0 км\nГде-где? В Караганде!', kk: 'Қарағанды 0 км\nГде-где? В Караганде!', en: 'Karaganda 0 km\nWhere? Karaganda!' },
