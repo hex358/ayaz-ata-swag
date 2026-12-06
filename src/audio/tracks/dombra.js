@@ -91,7 +91,7 @@ export default {
   bars: 64,
   swing: 0.08,
   seed: 1857,
-  level: 1.0,
+  level: 1.2,
   instruments: {
     dombra: {
       type: 'strum', gain: 1.3, pan: -0.05, room: 0.26, human: 0.006,

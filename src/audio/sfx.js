@@ -274,8 +274,8 @@ export function makeSfx(eng) {
       K.tone(DB, t, { freq: 520, to: 1900 + r() * 400, glide: 0.75, gain: 0.03, a: 0.06, d: 0.75, pan: p * 0.8 });
       K.noise(DB, t, { ft: 'bandpass', f: 2400, fTo: 5200, fDur: 0.7, q: 2, gain: 0.08, a: 0.05, hold: 0.5, d: 0.2, pan: p * 0.8 });
       const tb = t + 0.85 + r() * 0.1;
-      K.tone(DB, tb, { freq: 80 + r() * 15, to: 36, glide: 0.3, gain: 0.42, a: 0.004, d: 0.9, pan: p });
-      K.noise(DB, tb, { ft: 'lowpass', f: 1100, fTo: 180, q: 0.5, gain: 0.32, a: 0.005, d: 1.1, pan: p });
+      K.tone(DB, tb, { freq: 80 + r() * 15, to: 36, glide: 0.3, gain: 0.5, a: 0.004, d: 0.9, pan: p });
+      K.noise(DB, tb, { ft: 'lowpass', f: 1100, fTo: 180, q: 0.5, gain: 0.42, a: 0.005, d: 1.1, pan: p });
       const buf = K.crackleBufs[Math.floor(r() * K.crackleBufs.length)];
       K.buffer(DB, tb + 0.12, buf, { gain: 0.3, rate: 0.9 + r() * 0.2, pan: clamp(p * 1.1, -1, 1), lp: 6500 });
       sparkle(DB, tb + 0.08, 4, { base: 89, spread: 0.09, vel: 0.14, pan: p });
