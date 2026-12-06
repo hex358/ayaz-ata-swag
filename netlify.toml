@@ -1,0 +1,9 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+[build]
+  command = "npm run build:site"
+  publish = "site"
+
+[[headers]]
+  for = "/game.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
