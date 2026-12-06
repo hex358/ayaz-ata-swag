@@ -52,7 +52,7 @@ export async function runQuestProof(app) {
       const t0 = performance.now();
       if (tk.item) {
         const it = tk.item;
-        if (it === high && it.lift > 2) { Q.teleport(it.s - 26, it.u, 3); await frames(45); await shot('hunt_high'); }
+        if (it === high && it.lift > 2) { Q.teleport(it.s - 30, it.u - 3.5, 3); await frames(45); await shot('hunt_high'); }
         let how = 'teleport';
         if (it.lift > 2) {
           // high finds hang over a kicker: first try to fly through it
@@ -162,7 +162,7 @@ export async function runQuestProof(app) {
           } };
           await until(() => q.state === 'done' || q.state === 'failed', 25000);
           Q.proof = null;
-          await frames(28);
+          await frames(14);
           await shot('kids');
           stop();
           const L = P.lastLanding;

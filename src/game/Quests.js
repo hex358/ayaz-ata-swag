@@ -70,7 +70,7 @@ const STORY = {
         { s: 700, u: m.edge(700, -1, 2.2) }, { s: 1620, u: m.edge(1620, 1, 2.2) }, { s: 2960, u: m.edge(2960, -1, 2.2) },
       ] },
       { kind: 'photo', giver: { s: 505, u: m.edge(505, 1, 5) }, views: [[575, m.edge(575, -1, 4)], [735, m.edge(735, 1, 4)], [880, m.edge(880, -1, 4)]] },
-      { kind: 'kids', marker: 1085, kicker: K, kidsS: 1180, kidsSide: 1, trick: 'spin360' },
+      { kind: 'kids', marker: 1085, kicker: K, kidsS: 1196, kidsSide: 1, trick: 'spin360' },
       { kind: 'lanterns', hookS: 1215, items: m.zigzag(1275, 60, 8) },
       { kind: 'tea', giver: { s: 1830, side: -1 }, taker: { s: 2420, side: -1 } },
       { kind: 'slalom', s0: 2630, side: 1, first: 2665 },
@@ -512,6 +512,7 @@ class Race extends Quest {
   }
   _win() {
     const m = this.m, s1 = this.d.s1;
+    this.final = Math.round(m.g.player.s - this.r.s);
     this._end(true);
     m.say('who_zhanar', t('q_race_win_say'), 1.25, 'rival');
     m.toast(t('q_race_win'), 'gold');
@@ -521,13 +522,14 @@ class Race extends Quest {
   }
   _lose() {
     const m = this.m;
+    this.final = Math.round(m.g.player.s - this.r.s);
     this._end(false);
     m.say('who_zhanar', t('q_race_lose_say'), 1.25, 'rival');
     m.toast(t('q_race_lose'), 'red');
     m.sfx('trickFail');
   }
   chip() {
-    const lead = Math.round(this.m.g.player.s - this.r.s);
+    const lead = this.final ?? Math.round(this.m.g.player.s - this.r.s); // frozen at the line
     return { icon: this.icon, text: `${lead >= 0 ? '+' : '−'}${Math.abs(lead)} ${t('q_m')}`, st: this.state, urgent: this.state === 'active' && lead < 0 };
   }
 }
@@ -876,7 +878,7 @@ export class Quests {
       photo: (s) => ({ pts: [s, s + 120, s + 260, s + 400], len: 420, d: { kind: 'photo', giver: { s, u: this.edge(s, 1, 5) }, views: [[s + 120, this.edge(s + 120, -1, 4)], [s + 260, this.edge(s + 260, 1, 4)], [s + 400, this.edge(s + 400, -1, 4)]], caps: ['view_free_1', 'view_free_2', 'view_free_3'] } }),
       lanterns: (s) => ({ pts: [s, s + 200, s + 440], len: 460, d: { kind: 'lanterns', hookS: s - 90, items: this.zigzag(s + 20, 60, 8) } }),
       race: (s) => ({ pts: [s, s + 200, s + 400, s + 600, s + 800], len: 820, d: { kind: 'race', s0: s, u: 0, side: 1, s1: s + 800, ownGate: true, cut: [s + 380, s + 480, -1] } }),
-      kids: (s) => ({ pts: [s, s + 55, s + 100, s + 150], len: 170, d: { kind: 'kids', marker: s, kicker: { s: s + 55, u: 0, w: 8, L: 8, H: 2.7 }, kidsS: s + 150, kidsSide: 1, trick: ['spin360', 'back', 'spin720'][n % 3] } }),
+      kids: (s) => ({ pts: [s, s + 55, s + 90, s + 115], len: 140, d: { kind: 'kids', marker: s, kicker: { s: s + 55, u: 0, w: 8, L: 8, H: 2.7 }, kidsS: s + 112, kidsSide: 1, trick: ['spin360', 'back', 'spin720'][n % 3] } }),
       slalom: (s) => ({ pts: [s, s + 60, s + 120, s + 180, s + 236], len: 250, d: { kind: 'slalom', s0: s, side: 1, first: s + 36 } }),
       tea: (s) => ({ pts: [s, s + 640], len: 900, d: { kind: 'tea', giver: { s, side: -1 }, taker: { s: s + 640, side: -1 } } }),
     };
