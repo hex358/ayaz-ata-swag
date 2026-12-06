@@ -128,7 +128,7 @@ export function setupMenus(g) {
           tap: () => letter(i),
         })),
         // the stamps: letters already answered, newest first
-        ...(D.stamps || []).slice(0, 6).map((st) => ({
+        ...(D.stamps || []).slice(0, 3).map((st) => ({
           cls: () => 'stamp',
           label: () => from(st),
           value: () => t('l_stamp'),

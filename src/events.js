@@ -225,14 +225,21 @@ export const events = {
       marker.visible = false;
       this.scene.add(marker);
     }
+    // the letter on the road; four seconds after it is done the next open one takes its place
+    if (R.qa === undefined || !D.letters.includes(R.qa)) ((R.qa = active(D)), (R.qaT = 0));
+    if (R.qa && R.qaT > 0 && R.t - R.qaT > 4) {
+      R.qa = D.letters.find((l) => l.open && QUESTS[l.q] && progress(l, R, this.modeId) < l.n) || R.qa;
+      R.qaT = 0;
+    }
+    const a = R.qa;
     // any letter finished on this run gets its cheer, the one on the road the biggest
-    const a = active(D);
     for (let i = 0; i < D.letters.length; i++) {
       const l = D.letters[i];
       if (!l.open || l.p >= l.n || R.told[i] || !QUESTS[l.q]) continue;
       if (progress(l, R, this.modeId) < l.n || !play) continue;
       R.told[i] = true;
       if (l === a) {
+        R.qaT = R.t;
         h.pop(t('q_thanks'), 'big gold', kidFrom(l.who));
         this.audio.sfx('quest');
         this.fx.confetti(this.player.x, this.player.y + 3, -this.player.d - 6, 60);
