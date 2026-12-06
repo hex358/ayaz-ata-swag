@@ -171,6 +171,21 @@ const S = {
   npc_miner: { ru: 'Серик-ага, шахтёр', kk: 'Серік аға, кенші', en: 'Serik, a miner' },
   npc_aigerim: { ru: 'Айгерим', kk: 'Әйгерім', en: 'Aigerim' },
   npc_nurlan: { ru: 'Тренер Нурлан', kk: 'Жаттықтырушы Нұрлан', en: 'Coach Nurlan' },
+  // music selector (AU2): track_<id> from src/audio
+  track_dombra: { ru: 'Jingle Bells на домбре', kk: 'Jingle Bells домбырада', en: 'Jingle Bells on dombra' },
+  track_jbcalm: { ru: 'Jingle Bells, тихо', kk: 'Jingle Bells, баяу', en: 'Jingle Bells, calm' },
+  track_sugarplum: { ru: 'Танец Феи Драже', kk: 'Драже перісінің биі', en: 'Sugar Plum Fairy' },
+  track_wewish: { ru: 'We Wish You a Merry Christmas', kk: 'We Wish You a Merry Christmas', en: 'We Wish You a Merry Christmas' },
+  track_deck: { ru: 'Deck the Halls', kk: 'Deck the Halls', en: 'Deck the Halls' },
+  track_silent: { ru: 'Тихая ночь', kk: 'Тыныш түн', en: 'Silent Night' },
+  track_flowers: { ru: 'Вальс цветов', kk: 'Гүлдер вальсі', en: 'Waltz of the Flowers' },
+  track_jingle: { ru: 'Бубенцы, 8-бит', kk: 'Қоңыраулар, 8-бит', en: 'Jingle Bells, 8-bit' },
+  track_shchedryk: { ru: 'Щедрик', kk: 'Щедрик', en: 'Carol of the Bells' },
+  track_lofi: { ru: 'Домбра-лофи', kk: 'Домбыра лофи', en: 'Dombra lo-fi' },
+  track_tau: { ru: 'Тау', kk: 'Тау', en: 'Tau' },
+  track_calm: { ru: 'Тишина', kk: 'Тыныштық', en: 'Calm' },
+  track_shuffle: { ru: 'Вперемешку', kk: 'Аралас', en: 'Shuffle' },
+  track_off: { ru: 'Без музыки', kk: 'Музыкасыз', en: 'Off' },
 };
 
 // Dialogue inside the houses: arrays of lines

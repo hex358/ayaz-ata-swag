@@ -1,6 +1,8 @@
 // Continuous ride layer driven by updateRide() every frame.
 // A handful of always-running noise loops whose gains/filters follow the
 // player's state through setTargetAtTime ramps (no clicks, silent at speed 0).
+// The sources are recorded loops when assets.js LOOPS ships them (ski on snow,
+// wind), else generated noise; the filters and speed curves stay the same.
 import { clamp, smoothstep } from './core.js';
 
 export class RideSound {
@@ -15,7 +17,7 @@ export class RideSound {
     const s = this.eng.ctx.createBufferSource();
     s.buffer = buf;
     s.loop = true;
-    s.start(0, offset);
+    s.start(0, offset % buf.duration);
     return s;
   }
 
@@ -36,7 +38,9 @@ export class RideSound {
   _start() {
     if (this.started) return;
     this.started = true;
-    const { ctx, kit } = this.eng;
+    const { ctx, kit, samples } = this.eng;
+    const ski = samples.loop('ski') || kit.white;
+    const windBuf = samples.loop('wind') || kit.pink;
     this.out = this._gain(1);
     this.out.connect(this.eng.rideIn);
 
@@ -45,14 +49,14 @@ export class RideSound {
     this.hissShelf = this._filter('highshelf', 5000, 0.7);
     this.hissShelf.gain.value = -6;
     this.hissG = this._gain();
-    this._loop(kit.white, 0.0).connect(this.hissF).connect(this.hissShelf).connect(this.hissG).connect(this.out);
+    this._loop(ski, 0.0).connect(this.hissF).connect(this.hissShelf).connect(this.hissG).connect(this.out);
 
     // carve scrape: narrower band, grainy amplitude modulation, panned to the edge side
     this.carveF = this._filter('bandpass', 2800, 2.2);
     this.carveAM = this._gain(0.55);
     this.carveG = this._gain();
     this.carvePan = ctx.createStereoPanner();
-    this._loop(kit.white, 0.7).connect(this.carveF).connect(this.carveAM).connect(this.carveG).connect(this.carvePan).connect(this.out);
+    this._loop(ski, 0.7).connect(this.carveF).connect(this.carveAM).connect(this.carveG).connect(this.carvePan).connect(this.out);
     const grain = this._loop(kit.brown, 1.3);
     const grainF = this._filter('lowpass', 38, 0.5);
     const grainDepth = this._gain(0.9);
@@ -71,7 +75,7 @@ export class RideSound {
       const f = this._filter('bandpass', 500, 0.6);
       const pan = ctx.createStereoPanner();
       pan.pan.value = p;
-      this._loop(kit.pink, 1.1 + i * 0.9).connect(f).connect(pan).connect(this.windG);
+      this._loop(windBuf, 1.1 + i * 0.9).connect(f).connect(pan).connect(this.windG);
       const lfo = ctx.createOscillator();
       lfo.frequency.value = 0.13 + i * 0.07;
       const depth = this._gain(140);

@@ -5,6 +5,24 @@ import {
   clamp, mtof, makeRng, makeWaves, makeNoiseBuffer, renderSleigh, renderCrackle,
   renderVinyl, cleanupOnEnd, perc, adsr,
 } from './core.js';
+import { DOMBRA } from './assets.js';
+
+const DOMBRA_SAMPLE_GAIN = DOMBRA.gain ?? 0.9;
+
+/** Offline RBJ band-pass (constant peak gain), added into `out`. */
+function bandpassInto(x, out, fc, q, gain, sr) {
+  const w = (2 * Math.PI * fc) / sr;
+  const alpha = Math.sin(w) / (2 * q);
+  const a0 = 1 + alpha;
+  const b0 = alpha / a0, b2 = -alpha / a0, a1 = (-2 * Math.cos(w)) / a0, a2 = (1 - alpha) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let n = 0; n < x.length; n++) {
+    const xn = x[n];
+    const y = b0 * xn + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = xn; y2 = y1; y1 = y;
+    out[n] += y * gain;
+  }
+}
 
 export class Kit {
   constructor(ctx) {
@@ -21,6 +39,8 @@ export class Kit {
     this.voices = 0;
     this.maxVoices = 170;     // hard cap for everything (SFX may use the headroom)
     this.musicVoiceCap = 110; // music stops adding notes above this
+    this.pitch = 1;           // one-shot pitch multiplier (sfx jitter); 1 outside a jittered sfx call
+    this.bank = null;         // SampleBank (recorded files), set by the engine
   }
 
   r() { return this.rng(); }
@@ -52,7 +72,7 @@ export class Kit {
     const o = this.ctx.createOscillator();
     if (this.waves[wave]) o.setPeriodicWave(this.waves[wave]);
     else o.type = wave;
-    o.frequency.setValueAtTime(freq, t);
+    o.frequency.setValueAtTime(freq * this.pitch, t);
     o._t0 = t;
     return o;
   }
@@ -63,7 +83,7 @@ export class Kit {
     if (this.busy()) return t;
     const ctx = this.ctx;
     const osc = this._osc(o.wave || 'sine', o.freq, t);
-    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.glide ?? o.d ?? 0.2));
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to * this.pitch, t + (o.glide ?? o.d ?? 0.2));
     if (o.detune) osc.detune.setValueAtTime(o.detune, t);
     const g = this._env();
     const nodes = [osc, g];
@@ -113,8 +133,8 @@ export class Kit {
     if (o.rate) src.playbackRate.value = o.rate;
     const f = ctx.createBiquadFilter();
     f.type = o.ft || 'bandpass';
-    f.frequency.setValueAtTime(o.f || 1000, t);
-    if (o.fTo) f.frequency.exponentialRampToValueAtTime(o.fTo, t + (o.fDur ?? (o.a ?? 0.005) + (o.d ?? 0.2)));
+    f.frequency.setValueAtTime((o.f || 1000) * this.pitch, t);
+    if (o.fTo) f.frequency.exponentialRampToValueAtTime(o.fTo * this.pitch, t + (o.fDur ?? (o.a ?? 0.005) + (o.d ?? 0.2)));
     f.Q.value = o.q ?? 1;
     const g = this._env();
     const nodes = [src, f, g];
@@ -155,6 +175,7 @@ export class Kit {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    rate *= this.pitch;
     src.playbackRate.value = rate;
     const g = ctx.createGain();
     g.gain.value = gain; // static
@@ -355,6 +376,9 @@ export class Kit {
   }
 
   // --------------------------------------------------------- Karplus-Strong
+  // Dombra: two gut/nylon strings plucked by the fingernail over a carved
+  // pear-shaped bowl. Rendered once per (pitch, variant): KS string + nail
+  // click + body resonances, then replayed from a cached buffer.
   _ksBuffer(midi, variant) {
     const key = midi * 8 + variant;
     const hit = this.ks.get(key);
@@ -363,33 +387,53 @@ export class Kit {
     const f = mtof(midi);
     const N = Math.max(2, Math.floor(sr / f - 0.5));
     const fEff = sr / (N + 0.5);
-    const T60 = clamp(1.35 * Math.pow(147 / f, 0.35), 0.45, 1.8);
-    const seconds = Math.min(1.5, T60 * 1.1 + 0.1);
+    const T60 = clamp(1.25 * Math.pow(147 / f, 0.35), 0.4, 1.6);
+    const seconds = Math.min(1.4, T60 * 1.05 + 0.1);
     const len = Math.floor(sr * seconds);
     const out = new Float32Array(len);
     const line = new Float32Array(N);
     const r = makeRng(midi * 131 + variant * 17 + 3);
-    // excitation: soft-picked noise with a pick-position comb
-    const bright = 0.45 + variant * 0.12;
+    // excitation: nail stroke = bright noise with a pick-position comb
+    const bright = 0.55 + variant * 0.12;
     const exc = new Float32Array(N);
     let lp = 0;
     for (let i = 0; i < N; i++) { lp += bright * ((r() * 2 - 1) - lp); exc[i] = lp; }
-    const P = Math.max(1, Math.floor(N * (0.11 + variant * 0.03)));
+    const P = Math.max(1, Math.floor(N * (0.1 + variant * 0.035)));
     let mean = 0;
     for (let i = 0; i < N; i++) { line[i] = exc[i] - 0.85 * exc[(i + P) % N]; mean += line[i]; }
     mean /= N;
     for (let i = 0; i < N; i++) line[i] -= mean;
     const R = Math.pow(0.001, 1 / (f * T60));
-    let prevA = 0, peak = 0;
+    // loss filter: a touch brighter than plain averaging (gut strings ring bright, then mellow)
+    const w0 = 0.58, w1 = 0.42;
+    let prevA = 0;
     for (let n = 0; n < len; n++) {
       const i = n % N;
       const a = line[i];
-      const y = R * (0.5 * a + 0.5 * prevA);
+      const y = R * (w0 * a + w1 * prevA);
       prevA = a;
       line[i] = y;
       out[n] = y;
-      const ay = Math.abs(y);
-      if (ay > peak) peak = ay;
+    }
+    // nail click: 4 ms of high-passed noise at the onset
+    const click = Math.floor(sr * 0.004);
+    let hpPrev = 0, hp = 0;
+    for (let n = 0; n < click && n < len; n++) {
+      const w = r() * 2 - 1;
+      hp = 0.6 * (hp + w - hpPrev);
+      hpPrev = w;
+      out[n] += hp * 0.35 * (1 - n / click);
+    }
+    // body: dry string + four resonances of the bowl and the top
+    const body = [[175, 5, 0.9], [410, 4, 0.55], [1150, 3, 0.3], [2500, 3, 0.14]];
+    const wet = new Float32Array(len);
+    for (const [fc, q, g] of body) bandpassInto(out, wet, fc, q, g, sr);
+    let peak = 0;
+    for (let n = 0; n < len; n++) {
+      const v = out[n] * 0.7 + wet[n];
+      out[n] = v;
+      const av = Math.abs(v);
+      if (av > peak) peak = av;
     }
     const norm = peak > 0 ? 0.8 / peak : 1;
     const fadeIn = Math.floor(sr * 0.0006);
@@ -402,23 +446,143 @@ export class Kit {
     return entry;
   }
 
-  /** Dombra string pluck (Karplus-Strong, rendered once per pitch). */
+  /**
+   * One dombra string. Uses recorded dombra notes when the bank has them
+   * (assets.js DOMBRA), otherwise the Karplus-Strong string above.
+   */
   dombra(dest, t, midi, dur, vel = 0.7, o = {}) {
     if (this.busy()) return t;
     const ctx = this.ctx;
-    const { buf, rate } = this._ksBuffer(midi, o.variant ?? 0);
+    const sample = this.bank && this.bank.dombra(midi);
+    const { buf, rate } = sample || this._ksBuffer(midi, o.variant ?? 0);
+    const r = rate * this.pitch;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = rate;
+    // a hard stroke stretches the string: a few cents sharp, settling in 70 ms
+    src.playbackRate.setValueAtTime(r * (1 + 0.004 * vel), t);
+    src.playbackRate.exponentialRampToValueAtTime(r, t + 0.07);
     const g = this._env();
-    const ring = Math.min(dur + 0.05, buf.duration / rate - 0.1);
-    g.gain.setValueAtTime(0.5 * vel, t);
+    const ring = Math.max(0.05, Math.min(dur + 0.05, buf.duration / r - 0.1));
+    g.gain.setValueAtTime(0.5 * vel * (sample ? DOMBRA_SAMPLE_GAIN : 1), t);
     g.gain.setTargetAtTime(0, t + ring, 0.035);
     g.gain.linearRampToValueAtTime(0, t + ring + 0.2);
-    src.connect(g).connect(dest);
+    const { input, nodes: pn } = this._pan(dest, o.pan);
+    src.connect(g).connect(input);
     src._t0 = t;
-    this._src(src, t + ring + 0.22, [src, g]);
+    this._src(src, t + ring + 0.22, [src, g, ...pn]);
     return t + ring + 0.2;
+  }
+
+  /**
+   * Both strings in one stroke (қағыс). midis: [lower, upper].
+   * o.dir 'down' (low string first, full) | 'up' (high first, lighter, brighter).
+   */
+  strum(dest, t, midis, dur, vel = 0.7, o = {}) {
+    const up = o.dir === 'up';
+    const list = up ? [...midis].reverse() : midis;
+    const gap = o.spread ?? (up ? 0.011 : 0.016);
+    let end = t;
+    list.forEach((m, i) => {
+      const v = vel * (up ? 0.72 : 1) * (i ? 0.86 : 1);
+      end = Math.max(end, this.dombra(dest, t + i * gap, m, dur, v, { variant: up ? 2 : i, pan: o.pan }));
+    });
+    return end;
+  }
+
+  // ---------------------------------------------------------- Kazakh voices
+  /** Sybyzgy (end-blown flute): breathy, scoops up into the note, late vibrato. */
+  sybyzgy(dest, t, midi, dur, vel = 0.7, o = {}) {
+    if (this.busy(3)) return t;
+    const ctx = this.ctx;
+    const f = mtof(midi);
+    const osc = this._osc('flute', f * 0.978, t);
+    osc.frequency.exponentialRampToValueAtTime(f * this.pitch, t + 0.07);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.1;
+    const lg = ctx.createGain();
+    lg.gain.setValueAtTime(0, t);
+    lg.gain.linearRampToValueAtTime(f * 0.007, t + Math.min(0.35, dur * 0.6));
+    lfo.connect(lg).connect(osc.frequency);
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 2600 + 1500 * vel;
+    const g = this._env();
+    const { input, nodes: pn } = this._pan(dest, o.pan);
+    osc.connect(lpf).connect(g).connect(input);
+    const end = adsr(g.gain, t, dur, 0.24 * vel, 0.045, 0.12, 0.8, 0.12);
+    // breath: noise tuned around the note, plus a chiff on the attack
+    const br = ctx.createBufferSource();
+    br.buffer = this.pink;
+    br.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = f * 2;
+    bp.Q.value = 1.4;
+    const bg = this._env();
+    br.connect(bp).connect(bg).connect(input);
+    bg.gain.setValueAtTime(0, t);
+    bg.gain.linearRampToValueAtTime(0.11 * vel, t + 0.025);
+    bg.gain.setTargetAtTime(0.035 * vel, t + 0.03, 0.05);
+    bg.gain.setTargetAtTime(0, t + dur, 0.04);
+    bg.gain.linearRampToValueAtTime(0, end);
+    this.voices += 2;
+    lfo.start(t); lfo.stop(end);
+    br.start(t, this.r() * 2); br.stop(end);
+    lfo.onended = () => { this.voices--; lfo.disconnect(); lg.disconnect(); };
+    br.onended = () => { this.voices--; br.disconnect(); bp.disconnect(); bg.disconnect(); };
+    this._src(osc, end, [osc, lpf, g, ...pn]);
+    return end;
+  }
+
+  /** Kobyz-like bowed drone: two rough saws, nasal formant, slow bow. */
+  kobyz(dest, t, midi, dur, vel = 0.6, o = {}) {
+    if (this.busy(3)) return t;
+    const ctx = this.ctx;
+    const f = mtof(midi);
+    const pk = ctx.createBiquadFilter();
+    pk.type = 'peaking'; pk.frequency.value = 950; pk.Q.value = 1.6; pk.gain.value = 7;
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass'; lpf.frequency.value = 2200; lpf.Q.value = 0.5;
+    const g = this._env();
+    const { input, nodes: pn } = this._pan(dest, o.pan);
+    pk.connect(lpf).connect(g).connect(input);
+    const end = adsr(g.gain, t, dur, 0.09 * vel, Math.min(0.35, dur * 0.3), 0.3, 0.85, 0.5);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 4.6;
+    const lg = ctx.createGain();
+    lg.gain.value = f * 0.005;
+    lfo.connect(lg);
+    let last;
+    for (const det of [-5, 6]) {
+      const osc = this._osc('saw', f, t);
+      osc.detune.value = det;
+      lg.connect(osc.frequency);
+      osc.connect(pk);
+      this.voices++;
+      osc.start(t); osc.stop(end);
+      osc.onended = () => { this.voices--; osc.disconnect(); };
+      last = osc;
+    }
+    this.voices++;
+    lfo.start(t); lfo.stop(end);
+    lfo.onended = () => { this.voices--; lfo.disconnect(); lg.disconnect(); };
+    const prev = last.onended;
+    last.onended = () => { prev(); pk.disconnect(); lpf.disconnect(); g.disconnect(); for (const n of pn) n.disconnect(); };
+    return end;
+  }
+
+  /** Asatayak: a staff with jingling rings, knocked on the floor. */
+  asatayak(dest, t, vel = 0.6, o = {}) {
+    const i = Math.floor(this.r() * this.sleighBufs.length);
+    this.tone(dest, t, { wave: 'tri', freq: 240, to: 150, glide: 0.04, gain: 0.1 * vel, a: 0.002, d: 0.06, bp: 700, q: 1.4, pan: o.pan });
+    return this.buffer(dest, t + 0.004, this.sleighBufs[i], { gain: 0.3 * vel, rate: 0.72 + this.r() * 0.08, pan: o.pan || 0, lp: 7000 });
+  }
+
+  /** Dauylpaz: small kettle drum. o.slap: a brighter edge stroke. */
+  dauylpaz(dest, t, vel = 0.7, o = {}) {
+    const end = this.tone(dest, t, { freq: o.slap ? 190 : 150, to: o.slap ? 140 : 96, glide: 0.09, gain: 0.5 * vel, a: 0.002, d: o.slap ? 0.12 : 0.24 });
+    this.noise(dest, t, { ft: 'bandpass', f: o.slap ? 1700 : 380, q: 1, gain: (o.slap ? 0.16 : 0.12) * vel, a: 0.001, d: o.slap ? 0.05 : 0.07 });
+    return end;
   }
 
   // ------------------------------------------------------------------ drums

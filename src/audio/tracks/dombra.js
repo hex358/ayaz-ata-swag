@@ -1,108 +1,165 @@
-// "Домбыра" — original Kazakh-flavoured lo-fi.
-// Two Karplus-Strong dombra strings tuned a fourth apart (D3 / G3), played in
-// parallel fourths with a kui-like gallop strum (dum-da-da), a plucked hook,
-// soft lo-fi kick/snare, vinyl hiss and a warm pad. D dorian, 88 bpm.
+// «Jingle Bells» as a dombra küi (melody: James Lord Pierpont, 1857, public domain).
+// D major, 138 bpm, 64 bars (~111 s), loops.
+//
+// The dombra is tuned in fifths, D3–A3: the lower string drones D3 the whole
+// time, the upper string is fretted to the tune, and both are strummed with the
+// қағыс stroke (DOWN . down up — the Adai gallop), so the melody rides on top
+// of a ringing drone fifth. When recorded dombra notes are shipped
+// (assets.js DOMBRA) the same score plays them; until then the Karplus-Strong
+// dombra (body resonance, nail click, two strings) plays.
+//
+//  bars  0–7   hook: chorus first half, dombra alone, asatayak joins (recognisable at once)
+//  bars  8–23  verse «Dashing through the snow»: dombra tune, dauylpaz gallop, kobyz drone
+//  bars 24–39  chorus: sybyzgy sings the tune, dombra gallops under it, sleigh bells
+//  bars 40–43  küi break: dombra tremolo lick in D mixolydian
+//  bars 44–59  chorus: dombra takes the tune back, sybyzgy holds a counter-line
+//  bars 60–63  tag: «jingle all the way», slow, final strum rings out
 
-const CHORDS = ['Dm9', 'G9', 'Fmaj7', 'C/E'];
-const PAD = { Dm9: [53, 57, 60, 64], G9: [53, 57, 59, 62], Fmaj7: [52, 57, 60, 65], 'C/E': [52, 55, 60, 62] };
-const ROOT = { Dm9: 38, G9: 43, Fmaj7: 41, 'C/E': 40 };
+const LOW = 50; // D3, the drone string
 
-// lower-string note per beat (upper string = +5 semitones, a fourth)
-const RIFF = [
-  ['D3', 'D3', 'F3', 'E3'], ['D3', 'D3', 'A3', 'G3'], ['F3', 'F3', 'E3', 'D3'], ['E3', 'E3', 'G3', 'E3'],
-  ['D3', 'F3', 'G3', 'A3'], ['A3', 'G3', 'E3', 'D3'], ['F3', 'A3', 'G3', 'F3'], ['E3', 'D3', 'E3', 'D3'],
-];
-
-const HOOK = `
-  D4:0.75 C4:0.25 A3:0.5 G3:0.5 A3:1 r:1 |
-  B3:0.5 A3 G3 E3 G3:1 r:1 |
-  A3:0.75 G3:0.25 F3:0.5 E3 F3 A3 C4:1 |
-  B3:0.5 A3 G3 E3 D3:2 |
-  D4:0.75 C4:0.25 A3:0.5 G3 A3 C4 D4:1 |
-  E4:0.5 D4 B3 G3 A3:1 G3:0.5 E3 |
-  F3:0.5 G3 A3 C4 A3 G3 F3 E3 |
-  D3:3 r:1`;
+// The tune in G (same text as tracks/jingle.js), played a fourth lower (tr -5) in D.
+const VERSE = `
+  D4:1 B4 A4 G4 | D4:3 D4:0.5 D4 | D4:1 B4 A4 G4 | E4:4 |
+  E4:1 C5 B4 A4 | F#4:4 | D5:1 D5 C5 A4 | B4:4 |
+  D4:1 B4 A4 G4 | D4:4 | D4:1 B4 A4 G4 | E4:3 E4:1 |
+  E4 C5 B4 A4 | D5 D5 D5 D5 | E5 D5 C5 A4 | G4:2 r:2`;
+const CHORUS_A = `
+  B4:1 B4 B4:2 | B4:1 B4 B4:2 | B4:1 D5 G4:1.5 A4:0.5 | B4:4 |
+  C5:1 C5 C5:1.5 C5:0.5 | C5:1 B4 B4 B4:0.5 B4 | B4:1 A4 A4 B4 | A4:2 D5:2`;
+const CHORUS_B = `
+  B4:1 B4 B4:2 | B4:1 B4 B4:2 | B4:1 D5 G4:1.5 A4:0.5 | B4:4 |
+  C5:1 C5 C5:1.5 C5:0.5 | C5:1 B4 B4 B4:0.5 B4 | D5:1 D5 C5 A4 | G4:4`;
+// küi break, already in D (mixolydian: C natural)
+const LICK = `
+  D4:0.5 E4 F#4 G4 A4 G4 F#4 E4 | F#4 E4 D4 C4 D4:2 |
+  A4:0.5 B4 A4 G4 F#4 G4 A4:1 | A4:0.5 G4 F#4 E4 D4:1 r:1`;
+// tag, in D: «jingle all the way», slowed
+const TAG = 'A4:2 A4:2 | G4:2 E4:2 | D4:8';
+// sybyzgy counter-line for the second chorus (in D), long breaths
+const COUNTER = `
+  A4:4 | A4:4 | A4:2 B4:2 | A4:4 | B4:4 | B4:2 A4:2 | G4:2 A4:2 | E4:4 |
+  A4:4 | A4:4 | A4:2 B4:2 | A4:4 | B4:4 | B4:2 A4:2 | E4:2 G4:2 | F#4:4`;
 
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const midi = (n) => NOTE[n[0]] + (Number(n[n.length - 1]) + 1) * 12 + (n[1] === 'b' ? -1 : n[1] === '#' ? 1 : 0);
 
-function strum(b, inst, beat, low, vel, dir, len) {
-  const pair = dir === 'down' ? [low, low + 5] : [low + 5, low];
-  pair.forEach((m, i) => b.add(inst, beat + i * 0.03, m, len, vel * (i ? 0.85 : 1), { variant: i ? 1 : 0 }));
+/** Parse a melody string into absolute notes [{ beat, end, midi|null }]. */
+function parse(str, start, tr = 0) {
+  const out = [];
+  let dur = 1;
+  let b = start;
+  for (const tok of str.trim().split(/\s+/)) {
+    if (tok === '|' || !tok) continue;
+    const [name, d] = tok.split(':');
+    if (d) dur = Number(d);
+    out.push({ beat: b, end: b + dur, midi: name === 'r' ? null : midi(name) + tr });
+    b += dur;
+  }
+  return out;
+}
+
+// stroke patterns, one char per 16th: D = down accent, d = down, u = up, . = none
+const GALLOP = 'D.duD.duD.duD.du';
+const LIGHT = 'D.u.d.u.D.u.d.u.';
+const TREM = 'DuduDuduDuduDudu';
+const STROKE = { D: ['down', 0.95], d: ['down', 0.55], u: ['up', 0.5] };
+
+/**
+ * қағыс: strum both strings on the pattern; the upper string holds the latest
+ * melody note (open A3 in rests), every melody onset gets a full down-stroke.
+ */
+function kagys(b, inst, notes, from, to, pattern, { vel = 1, ring = 0.45 } = {}) {
+  let k = 0;
+  for (let pos = from; pos < to - 1e-6; pos += 0.25) {
+    while (k + 1 < notes.length && notes[k + 1].beat <= pos + 1e-6) k++;
+    const n = notes[k];
+    const onset = n && Math.abs(n.beat - pos) < 1e-6 && n.midi !== null;
+    let c = pattern[Math.round(pos * 4) % 16];
+    if (onset) c = 'D';
+    if (c === '.' || !c) continue;
+    const top = n && n.midi !== null && pos < n.end ? n.midi : 57;
+    const [dir, v] = STROKE[c];
+    b.add(inst, pos, [LOW, top], onset ? Math.max(ring, Math.min(1.5, n.end - pos)) : ring * 0.6, v * vel * (onset ? 1.08 : 1), { dir });
+  }
 }
 
 export default {
   id: 'dombra',
-  title: { ru: 'Домбра', kk: 'Домбыра', en: 'Dombra' },
-  bpm: 88,
+  title: { ru: 'Jingle Bells на домбре', kk: 'Домбырада Jingle Bells', en: 'Jingle Bells on dombra' },
+  bpm: 138,
   beatsPerBar: 4,
-  bars: 16,
-  swing: 0.14,
-  seed: 1991,
-  level: 0.85,
+  bars: 64,
+  swing: 0.08,
+  seed: 1857,
+  level: 1.0,
   instruments: {
     dombra: {
-      type: 'dombra', gain: 1.25, pan: -0.08, room: 0.22, human: 0.008,
-      filters: [
-        { type: 'highpass', f: 90, q: 0.5 },
-        { type: 'peaking', f: 230, q: 1.1, g: 3.5 },
-        { type: 'peaking', f: 1250, q: 1.3, g: 2.5 },
-        { type: 'lowpass', f: 5200, q: 0.5 },
-      ],
+      type: 'strum', gain: 1.3, pan: -0.05, room: 0.26, human: 0.006,
+      filters: [{ type: 'highpass', f: 85, q: 0.5 }, { type: 'peaking', f: 2600, q: 1, g: 2 }, { type: 'lowpass', f: 7000, q: 0.5 }],
     },
-    hook: {
-      type: 'dombra', gain: 1.2, pan: 0.18, room: 0.25, human: 0.006, opts: { variant: 2 },
-      filters: [{ type: 'peaking', f: 1400, q: 1, g: 3 }, { type: 'lowpass', f: 6000, q: 0.5 }],
-    },
-    tremolo: {
-      type: 'dombra', layer: 'arp', gain: 0.75, pan: 0.35, room: 0.2, human: 0.005,
-      filters: [{ type: 'highpass', f: 200, q: 0.5 }, { type: 'lowpass', f: 5000, q: 0.5 }],
-    },
-    pad: { type: 'pad', gain: 0.75, room: 0.35, opts: { lp: 850, wave: 'warm' } },
-    bass: { type: 'warmBass', gain: 1.05 },
-    kick: { type: 'kick', gain: 0.9, filters: [{ type: 'lowpass', f: 3000, q: 0.5 }], opts: { f0: 110, f1: 44, d: 0.35 } },
-    snare: {
-      type: 'snare', gain: 0.55, room: 0.18, human: 0.01, opts: { f: 1500, d: 0.18 },
-      filters: [{ type: 'lowpass', f: 3600, q: 0.5 }],
-    },
-    hat: { type: 'hat', layer: 'drums', gain: 0.55, pan: 0.25, human: 0.006, filters: [{ type: 'lowpass', f: 9000 }] },
-    ghost: { type: 'snare', layer: 'drums', gain: 0.25, opts: { f: 1800, d: 0.08 }, filters: [{ type: 'lowpass', f: 3200 }] },
-    shaker: { type: 'shaker', layer: 'lift', gain: 0.8, pan: -0.3 },
-    vinyl: { type: 'none', gain: 0.32, filters: [{ type: 'lowpass', f: 6500 }] },
-  },
-  onStart(inst, t) {
-    inst.startLoop('vinyl', inst.kit.vinylBuf, 1, t);
+    sybyzgy: { type: 'sybyzgy', gain: 0.9, pan: 0.14, room: 0.3, hall: 0.12, human: 0.004 },
+    kobyz: { type: 'kobyz', gain: 0.8, pan: -0.2, room: 0.25, filters: [{ type: 'highpass', f: 60 }] },
+    dauyl: { type: 'dauylpaz', gain: 0.85, room: 0.12, human: 0.006 },
+    slap: { type: 'dauylpaz', gain: 0.55, pan: 0.15, room: 0.12, human: 0.006, opts: { slap: true } },
+    asa: { type: 'asatayak', gain: 0.75, pan: 0.28, room: 0.12, human: 0.008 },
+    sleigh: { type: 'sleigh', layer: 'arp', gain: 0.6, pan: -0.3, room: 0.1, human: 0.008 },
+    bell: { type: 'bell', gain: 0.4, pan: 0.2, hall: 0.4 },
   },
   build(b) {
-    for (let bar = 0; bar < 16; bar++) {
-      const t = bar * 4;
-      const c = CHORDS[bar % 4];
-      b.add('pad', t, PAD[c], 4, 0.75);
-      b.add('bass', t, ROOT[c], 1.4, 0.95);
-      b.add('bass', t + 1.75, ROOT[c], 0.25, 0.5);
-      b.add('bass', t + 2.5, ROOT[c] + (bar % 2 ? 7 : 12), 1, 0.7);
-      const riff = RIFF[bar % 8];
-      for (let beat = 0; beat < 4; beat++) {
-        const low = midi(riff[beat]);
-        const at = t + beat;
-        if (bar < 8) {
-          // gallop: DOWN . down up
-          strum(b, 'dombra', at, low, 0.95, 'down', 0.45);
-          strum(b, 'dombra', at + 0.5, low, 0.5, 'down', 0.22);
-          strum(b, 'dombra', at + 0.75, low, 0.42, 'up', 0.22);
-        } else {
-          strum(b, 'dombra', at, low, 0.6, 'down', 0.6);
-          strum(b, 'dombra', at + 0.75, low, 0.3, 'up', 0.22);
-        }
-        // tremolo double (intensity): 16th strums an octave up
-        for (let s = 0; s < 4; s++) strum(b, 'tremolo', at + s * 0.25, low + 12, s === 0 ? 0.7 : 0.4, s % 2 ? 'up' : 'down', 0.2);
-      }
-    }
-    b.seq('hook', 32, HOOK, { vel: 0.85, legato: 1 });
-    b.pattern('kick', 0, 16, 'x......x..x.....', { vel: 0.9 });
-    b.pattern('snare', 0, 16, '....x.......x...', { vel: 0.8 });
-    b.pattern('hat', 0, 16, 'x.o.x.o.x.o.x.oo', { vel: 0.7, soft: 0.5 });
-    b.pattern('ghost', 0, 16, '.......o.o....o.', { vel: 0.8 });
-    b.pattern('shaker', 0, 16, 'o.x.o.x.o.x.o.x.', { vel: 0.7 });
+    const B = (n) => n * 4;
+    // 0–7 hook: chorus first half, dombra alone with asatayak from bar 2
+    kagys(b, 'dombra', parse(CHORUS_A, 0, -5), 0, B(8), LIGHT, { vel: 0.95 });
+    b.pattern('asa', B(2), 6, '....x.......x...', { vel: 0.7 });
+    b.add('bell', 0, 'A5', 2, 0.5);
+
+    // 8–23 verse: tune in strums, dauylpaz gallop, kobyz drone
+    kagys(b, 'dombra', parse(VERSE, B(8), -5), B(8), B(24), GALLOP);
+    b.pattern('dauyl', B(8), 16, 'X.....o.x.....o.', { vel: 0.8 });
+    b.pattern('slap', B(8), 16, '....x.......x..o', { vel: 0.7 });
+    b.pattern('asa', B(8), 16, '....x.......x...', { vel: 0.6 });
+    for (let k = 0; k < 4; k++) b.add('kobyz', B(8 + k * 4), k === 3 ? 'A2' : 'D2', 15.5, 0.65);
+
+    // 24–39 chorus: sybyzgy sings, dombra gallops on the chord tones, sleigh bells
+    const chA = parse(CHORUS_A, B(24), -5);
+    const chB = parse(CHORUS_B, B(32), -5);
+    for (const n of [...chA, ...chB]) if (n.midi !== null) b.add('sybyzgy', n.beat, n.midi + 12, (n.end - n.beat) * 0.9, 0.8);
+    const HARM = 'F#4 F#4 F#4 F#4 G4 F#4 E4 E4 F#4 F#4 F#4 F#4 G4 F#4 E4 D4'.split(' ').map(midi);
+    kagys(b, 'dombra', HARM.map((m, i) => ({ beat: B(24 + i), end: B(25 + i), midi: m })), B(24), B(40), GALLOP, { vel: 0.8 });
+    b.pattern('dauyl', B(24), 16, 'X.....o.x.....o.', { vel: 0.85 });
+    b.pattern('slap', B(24), 16, '....x.......x.oo', { vel: 0.75 });
+    b.pattern('sleigh', B(24), 16, 'o.o.X.o.o.o.X.o.', { vel: 0.75, soft: 0.42 });
+    b.add('kobyz', B(24), 'D2', 15.5, 0.6);
+    b.add('kobyz', B(28), 'G2', 7.5, 0.55);
+    b.add('kobyz', B(30), 'A2', 7.5, 0.55);
+    b.add('kobyz', B(32), 'D2', 15.5, 0.6);
+    b.add('kobyz', B(36), 'A2', 15.5, 0.55);
+    b.add('bell', B(24), 'D6', 2, 0.45);
+
+    // 40–43 küi break: tremolo lick over the drone
+    kagys(b, 'dombra', parse(LICK, B(40)), B(40), B(44), TREM, { vel: 0.75, ring: 0.3 });
+    b.pattern('asa', B(40), 4, 'x.......x.......', { vel: 0.55 });
+    b.add('kobyz', B(40), 'D2', 15.5, 0.7);
+
+    // 44–59 chorus: dombra has the tune again, sybyzgy counter-line
+    kagys(b, 'dombra', [...parse(CHORUS_A, B(44), -5), ...parse(CHORUS_B, B(52), -5)], B(44), B(60), GALLOP, { vel: 1 });
+    for (const n of parse(COUNTER, B(44))) if (n.midi !== null) b.add('sybyzgy', n.beat, n.midi + 12, (n.end - n.beat) * 0.92, 0.55);
+    b.pattern('dauyl', B(44), 16, 'X.....o.x.o...o.', { vel: 0.9 });
+    b.pattern('slap', B(44), 16, '....x.......x.oo', { vel: 0.8 });
+    b.pattern('asa', B(44), 16, '..o.x...o.o.x...', { vel: 0.65 });
+    b.pattern('sleigh', B(44), 16, 'o.o.X.o.o.o.X.o.', { vel: 0.8, soft: 0.42 });
+    b.add('kobyz', B(44), 'D2', 15.5, 0.6);
+    b.add('kobyz', B(48), 'A2', 15.5, 0.55);
+    b.add('kobyz', B(52), 'D2', 15.5, 0.6);
+    b.add('kobyz', B(56), 'A2', 15.5, 0.55);
+
+    // 60–63 tag: slow «jingle all the way», last strum rings into the loop
+    kagys(b, 'dombra', parse(TAG, B(60)), B(60), B(62), LIGHT, { vel: 0.85, ring: 0.6 });
+    b.add('dombra', B(62), [LOW, midi('D4')], 3.5, 1, { dir: 'down' });
+    b.add('dombra', B(62) + 2, [LOW, midi('A4')], 2.5, 0.5, { dir: 'up' });
+    b.add('sybyzgy', B(60), midi('F#5'), 7.5, 0.5);
+    b.add('sybyzgy', B(62), midi('D5'), 6.5, 0.5);
+    b.add('kobyz', B(60), 'D2', 14, 0.55);
+    b.add('asa', B(62), null, 1, 0.8);
+    b.add('bell', B(62), 'D5', 4, 0.4);
   },
 };

@@ -107,7 +107,7 @@ const lines = [
 for (const [label, voice, text] of lines) button($('talk'), label, () => audio.npcTalk(text, { voice }));
 
 // ---------------------------------------------------------------- sfx
-let chain = 0, chainAt = 0, tick = 0, mult = 1;
+let chain = 0, chainAt = 0, tick = 0, mult = 1, arch = 0;
 const special = {
   pickup: () => {
     const now = performance.now();
@@ -121,6 +121,7 @@ const special = {
   land: () => ({ hard: 0.3 }),
   trickLanded: () => ({ points: 300, mult: 2 }),
   nearMiss: () => ({ pan: Math.random() < 0.5 ? -1 : 1 }),
+  archPass: () => ({ level: (arch = (arch % 15) + 1) }),
 };
 for (const name of AudioEngine.sfxNames) {
   button($('sfx'), name, () => audio.sfx(name, special[name] ? special[name]() : {}));

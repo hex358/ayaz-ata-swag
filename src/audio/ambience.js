@@ -88,10 +88,16 @@ export class Ambience {
       scene.tickAt = t + 0.5;
     } else if (kind === 'finish') {
       loop(kit.brown, { f: 380, gain: 0.18, pan: -0.2, lfo: 0.07, lfoDepth: 0.06 });
-      // crowd murmur: pink noise through vowel-like bands with jittery AM
-      [[480, -0.5, 3.1], [1150, 0.1, 4.3], [2300, 0.55, 5.7]].forEach(([f, pan, rate], i) => {
-        loop(kit.pink, { type: 'bandpass', f, q: 1.6, gain: 0.07 - i * 0.015, pan, lfo: rate, lfoDepth: 0.035 - i * 0.008 });
-      });
+      const crowd = this.eng.samples && this.eng.samples.loop('crowd');
+      if (crowd) loop(crowd, { type: 'highpass', f: 80, gain: 0.5 });
+      else {
+        // crowd murmur: pink noise through vowel-like bands with jittery AM
+        [[480, -0.5, 3.1], [1150, 0.1, 4.3], [2300, 0.55, 5.7]].forEach(([f, pan, rate], i) => {
+          loop(kit.pink, { type: 'bandpass', f, q: 1.6, gain: 0.07 - i * 0.015, pan, lfo: rate, lfoDepth: 0.035 - i * 0.008 });
+        });
+      }
+      // the people at the rink cheer as Ayaz Ata glides in
+      if (this.eng.fx) this.eng.sfx('cheer', { size: 0.8 });
     }
     return scene;
   }

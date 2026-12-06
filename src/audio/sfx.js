@@ -2,6 +2,7 @@
 // (see instruments.js) so nothing clicks and everything cleans itself up.
 // Destinations: D = dry, DR = dry + small room, DH = dry + hall, DB = big hall.
 import { clamp, mtof } from './core.js';
+import { babble } from './voice.js';
 
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31];
 /** Finite number or fallback (game code may pass undefined / NaN / strings). */
@@ -12,6 +13,29 @@ const idx = (x, len) => Math.min(len - 1, Math.max(0, Math.floor(num(x, 0))));
 export const MIN_GAP = {
   uiHover: 0.05, uiClick: 0.03, uiBack: 0.05, trickTick: 0.035, snowPoof: 0.05,
   land: 0.08, landPerfect: 0.08, jump: 0.08, nearMiss: 0.12, countdown: 0.2, puppyBark: 0.3,
+  archPass: 0.05, cheer: 1.2, crash: 0.2,
+};
+
+/**
+ * Effects heard again and again get a random pitch of ±this share each time.
+ * Musical ones (pickup chain, spin ticks, arch chime) stay in tune on purpose.
+ */
+export const JITTER = {
+  jump: 0.05, land: 0.05, landPerfect: 0.03, crash: 0.05, snowPoof: 0.05, nearMiss: 0.05,
+  puppyBark: 0.05, uiClick: 0.05, uiHover: 0.05, doorOpen: 0.04, firework: 0.05, boost: 0.03,
+};
+
+const ladder = (x) => PENTA[Math.min(PENTA.length - 1, Math.max(0, Math.floor(num(x, 0))))];
+/** Recorded effects: semitones from the game's options (pickup climbs, arches climb). */
+export const SAMPLE_PITCH = {
+  pickup: (o) => ladder(o.chain) * 0.5,
+  trickTick: (o) => ladder(o.step) * 0.5,
+  archPass: (o) => ladder(num(o.level, 1) - 1),
+};
+/** Recorded effects: level from the game's options. */
+export const SAMPLE_GAIN = {
+  land: (o) => 0.45 + 0.55 * clamp(num(o.hard, 0.3)),
+  cheer: (o) => clamp(num(o.size, 1), 0.2, 1.3),
 };
 
 export function makeSfx(eng) {
@@ -48,6 +72,8 @@ export function makeSfx(eng) {
       K.musicBox(DR, t + 0.02, 88, 0.3, 0.75);
       K.musicBox(DR, t + 0.09, 95, 0.3, 0.6);
       sparkle(DH, t + 0.06, 5, { base: 88 });
+      // a tiny cheer of «Таза!» (clean!) in the same babble voice as the townsfolk
+      if (!K.busy(6)) babble(eng, DR, 'Таза!', 1.45);
     },
 
     crash(t) {
@@ -152,11 +178,57 @@ export function makeSfx(eng) {
     },
 
     questDone(t) {
-      [67, 72, 76].forEach((m, i) => K.brass(DR, t + i * 0.1, m, 0.08, 0.6));
-      K.brass(DR, t + 0.3, 79, 0.5, 0.75);
-      [60, 64, 67].forEach((m) => K.brass(DR, t + 0.3, m, 0.5, 0.5));
-      sparkle(DH, t + 0.32, 5, { base: 88 });
-      K.sleigh(DR, t + 0.3, 0.6);
+      // dombra climbs D–F#–A–D over the drone, warm brass answers, bells
+      [62, 66, 69].forEach((m, i) => K.strum(DR, t + i * 0.11, [50, m], 0.25, 0.75, { dir: i === 1 ? 'up' : 'down' }));
+      K.strum(DR, t + 0.33, [50, 74], 1.1, 0.95, { dir: 'down' });
+      K.brass(DR, t + 0.33, 78, 0.55, 0.6);
+      [62, 66, 69].forEach((m) => K.brass(DR, t + 0.33, m, 0.55, 0.42));
+      sparkle(DH, t + 0.36, 5, { base: 86 });
+      K.sleigh(DR, t + 0.33, 0.6);
+      K.asatayak(DR, t + 0.33, 0.6);
+    },
+
+    /** Arch passed: whoosh through it + a chime that climbs one step per level. */
+    archPass(t, { level = 1 } = {}) {
+      const L = Math.max(0, Math.floor(num(level, 1)) - 1);
+      const step = Math.min(L, 10);
+      const m = 72 + PENTA[step];
+      K.noise(D, t, { ft: 'bandpass', f: 600, fTo: 2400, fDur: 0.22, q: 1.3, gain: 0.14, a: 0.05, d: 0.2, pan: -0.5, panTo: 0.5 });
+      chime(DH, t + 0.02, m, 0.5);
+      K.glock(DR, t + 0.09, m + 7, 0.2, 0.32, { pan: 0.2 });
+      if (L > 10) sparkle(DH, t + 0.14, 2 + Math.min(5, L - 10), { base: 91, vel: 0.14 });
+    },
+
+    /** Crowd cheer: «yaay» on vowel formants, scattered claps, two whistles. */
+    cheer(t, { size = 1 } = {}) {
+      const k = clamp(num(size, 1), 0.2, 1.3);
+      [[720, -0.4], [1180, 0.35], [2450, 0]].forEach(([f, pan], i) => {
+        K.noise(DH, t + i * 0.04, { ft: 'bandpass', f, fTo: f * 1.18, fDur: 1.1, q: 2.4, gain: (0.6 - i * 0.15) * k, a: 0.22, hold: 0.8, d: 1.5, pan });
+      });
+      const claps = Math.round(20 * k);
+      for (let i = 0; i < claps; i++) {
+        K.noise(DR, t + 0.12 + r() * 2.3, { ft: 'bandpass', f: 1000 + r() * 1000, q: 1.3, gain: 0.22 + r() * 0.14, a: 0.001, d: 0.03, pan: (r() - 0.5) * 1.4 });
+      }
+      K.tone(DH, t + 0.3, { freq: 1500, to: 2500, glide: 0.32, gain: 0.03 * k, a: 0.04, d: 0.42, vib: 0.01, vibRate: 7, pan: 0.45 });
+      K.tone(DH, t + 0.95, { freq: 1900, to: 2700, glide: 0.25, gain: 0.025 * k, a: 0.04, d: 0.32, pan: -0.5 });
+    },
+
+    /** «Jingle bells, jingle bells, jingle all the way» on the dombra, over the drone. */
+    jingleFlourish(t) {
+      const q = 0.19;
+      const tune = [[66, 1], [66, 1], [66, 2], [66, 1], [66, 1], [66, 2], [66, 1], [69, 1], [62, 1.5], [64, 0.5], [66, 3]];
+      let b = 0;
+      for (const [m, d] of tune) {
+        K.strum(DR, t + b * q, [50, m], d * q + 0.12, 0.85, { dir: 'down' });
+        if (d >= 2) K.strum(DR, t + (b + 1) * q, [50, m], q, 0.42, { dir: 'up' });
+        b += d;
+      }
+      // last «way»: a quick tremolo on the D chord, then it rings
+      const tl = t + (b - 3) * q;
+      for (let i = 1; i < 6; i++) K.strum(DR, tl + i * q * 0.25, [57, 66], q * 0.4, 0.5 - i * 0.05, { dir: i % 2 ? 'up' : 'down' });
+      [0, 4, 8, 12].forEach((k) => K.asatayak(DR, t + k * q, 0.65));
+      K.bell(DH, tl, 86, 1, 0.26);
+      return tl;
     },
 
     questItem(t) {
@@ -189,7 +261,7 @@ export function makeSfx(eng) {
     },
 
     uiHover(t) {
-      K.tone(D, t, { freq: 2600, gain: 0.045, a: 0.002, d: 0.025 });
+      K.tone(D, t, { freq: 2600, gain: 0.065, a: 0.002, d: 0.025 });
     },
 
     uiBack(t) {
@@ -200,22 +272,24 @@ export function makeSfx(eng) {
     firework(t, { pan = 0 } = {}) {
       const p = clamp(num(pan, 0), -1, 1);
       K.tone(DB, t, { freq: 520, to: 1900 + r() * 400, glide: 0.75, gain: 0.03, a: 0.06, d: 0.75, pan: p * 0.8 });
-      K.noise(DB, t, { ft: 'bandpass', f: 2400, fTo: 5200, fDur: 0.7, q: 2, gain: 0.05, a: 0.05, hold: 0.5, d: 0.2, pan: p * 0.8 });
+      K.noise(DB, t, { ft: 'bandpass', f: 2400, fTo: 5200, fDur: 0.7, q: 2, gain: 0.08, a: 0.05, hold: 0.5, d: 0.2, pan: p * 0.8 });
       const tb = t + 0.85 + r() * 0.1;
       K.tone(DB, tb, { freq: 80 + r() * 15, to: 36, glide: 0.3, gain: 0.42, a: 0.004, d: 0.9, pan: p });
       K.noise(DB, tb, { ft: 'lowpass', f: 1100, fTo: 180, q: 0.5, gain: 0.32, a: 0.005, d: 1.1, pan: p });
       const buf = K.crackleBufs[Math.floor(r() * K.crackleBufs.length)];
-      K.buffer(DB, tb + 0.12, buf, { gain: 0.22, rate: 0.9 + r() * 0.2, pan: clamp(p * 1.1, -1, 1), lp: 6500 });
+      K.buffer(DB, tb + 0.12, buf, { gain: 0.3, rate: 0.9 + r() * 0.2, pan: clamp(p * 1.1, -1, 1), lp: 6500 });
       sparkle(DB, tb + 0.08, 4, { base: 89, spread: 0.09, vel: 0.14, pan: p });
     },
 
     win(t) {
-      [67, 72, 76].forEach((m, i) => K.brass(DR, t + i * 0.12, m, 0.1, 0.65));
-      K.brass(DR, t + 0.36, 79, 0.7, 0.8);
-      [48, 55, 60, 64].forEach((m) => K.brass(DR, t + 0.36, m, 0.9, 0.4));
-      [96, 91, 88, 84, 79, 76, 72].forEach((m, i) => K.bell(DH, t + 0.5 + i * 0.14, m - 12, 1, 0.32));
-      for (let i = 0; i < 6; i++) K.sleigh(DR, t + 0.36 + i * 0.12, 0.6, { pan: i % 2 ? 0.35 : -0.35 });
-      sparkle(DH, t + 0.4, 8, { base: 88, spread: 0.08 });
+      // music steps back; the crowd cheers; the dombra plays «Jingle Bells»; a warm D chord lands on «way»
+      eng.duckMoment(t, 0.3, 4.2);
+      fx.cheer(t + 0.15, { size: 1 });
+      const tl = fx.jingleFlourish(t + 0.05);
+      K.brass(DR, tl, 78, 0.9, 0.6);
+      [50, 57, 62, 66].forEach((m) => K.brass(DR, tl, m, 1.1, 0.38));
+      for (let i = 0; i < 5; i++) K.sleigh(DR, tl + i * 0.12, 0.55, { pan: i % 2 ? 0.35 : -0.35 });
+      sparkle(DH, tl + 0.05, 8, { base: 86, spread: 0.08 });
     },
 
     lose(t) {
@@ -237,11 +311,13 @@ export function makeSfx(eng) {
     },
 
     puppyBark(t) {
-      [[0, 1], [0.21, 1.08]].forEach(([dt, k]) => {
+      // two yips: a quick rise into the bark, then the fall, through mouth formants
+      [[0, 1], [0.2, 1.1]].forEach(([dt, k]) => {
         const ts = t + dt;
-        K.tone(DR, ts, { wave: 'voice', freq: 780 * k, to: 540 * k, glide: 0.09, gain: 0.36, a: 0.008, d: 0.1, bp: 1350, q: 2.2 });
-        K.tone(DR, ts, { wave: 'voice', freq: 780 * k, to: 540 * k, glide: 0.09, gain: 0.16, a: 0.008, d: 0.08, bp: 2700, q: 3 });
-        K.noise(D, ts, { ft: 'bandpass', f: 1600, q: 1, gain: 0.07, a: 0.004, d: 0.06 });
+        K.tone(DR, ts, { wave: 'voice', freq: 640 * k, to: 1050 * k, glide: 0.022, gain: 0.2, a: 0.004, d: 0.03, bp: 1500, q: 2 });
+        K.tone(DR, ts + 0.022, { wave: 'voice', freq: 1050 * k, to: 560 * k, glide: 0.085, gain: 0.36, a: 0.004, d: 0.1, bp: 1400, q: 2.2 });
+        K.tone(DR, ts + 0.022, { wave: 'voice', freq: 1050 * k, to: 560 * k, glide: 0.085, gain: 0.15, a: 0.004, d: 0.08, bp: 2900, q: 3 });
+        K.noise(D, ts, { ft: 'bandpass', f: 2200, q: 0.9, gain: 0.06, a: 0.003, d: 0.07 });
       });
     },
 
@@ -258,5 +334,5 @@ export const SFX_NAMES = [
   'jump', 'land', 'landPerfect', 'crash', 'pickup', 'gift', 'trickTick', 'comboUp', 'trickLanded',
   'trickFail', 'nearMiss', 'boost', 'ring', 'doorBell', 'doorOpen', 'deliver', 'questDone', 'questItem',
   'checkpoint', 'countdown', 'go', 'uiClick', 'uiHover', 'uiBack', 'firework', 'win', 'lose',
-  'midnightBells', 'puppyBark', 'snowPoof',
+  'midnightBells', 'puppyBark', 'snowPoof', 'archPass', 'cheer', 'jingleFlourish',
 ];

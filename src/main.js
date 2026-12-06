@@ -192,7 +192,8 @@ class App {
     const cur = this.audio.ready ? this.audio.currentTrack : null;
     const id = (cur && cur !== 'off' ? cur : null) || this.userTrack || (this.state === 'title' ? 'dombra' : MODES[this.mode].music);
     const tr = list.find((x) => x.id === id);
-    this.ui.setTrack(tr ? tr.title : id);
+    const key = 'track_' + id; // names live in i18n
+    this.ui.setTrack(t(key) !== key ? key : tr ? tr.title : id);
   }
 
   showResult(r) {

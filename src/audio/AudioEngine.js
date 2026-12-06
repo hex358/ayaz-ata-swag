@@ -10,14 +10,23 @@
 //           └─ hall send ─► hall ─┤
 //   ride   ───────────────────────┤
 //   ambience ─────────────────────┘
+//
+// Recorded files (assets.js, public/audio/) go through the same buses: music
+// files as FileTrack in the music player, effect files through sfx(), dombra
+// notes through the dombra voice. Anything missing falls back to the synth.
 import { clamp, makeImpulse, makeSoftClipCurve } from './core.js';
 import { Kit } from './instruments.js';
 import { MusicPlayer } from './sequencer.js';
-import { TRACKS, TRACK_LIST } from './tracks/index.js';
+import { TRACKS, EXTRA } from './tracks/index.js';
 import { RideSound } from './ride.js';
 import { Ambience } from './ambience.js';
-import { makeSfx, MIN_GAP, SFX_NAMES } from './sfx.js';
+import { makeSfx, MIN_GAP, JITTER, SAMPLE_PITCH, SAMPLE_GAIN, SFX_NAMES } from './sfx.js';
 import { babble } from './voice.js';
+import { SampleBank } from './samples.js';
+import * as ASSETS from './assets.js';
+
+const { MUSIC, MUSIC_ORDER } = ASSETS;
+const hasTrack = (id) => !!(TRACKS[id] || (MUSIC[id] && MUSIC[id].file));
 
 const DUCK = 0.355; // -9 dB
 const LIMIT_RANGE = 4;
@@ -87,6 +96,8 @@ export class AudioEngine {
     const ctx = this.ctx;
     this._built = true;
     this.kit = new Kit(ctx);
+    this.samples = new SampleBank(ctx);
+    this.kit.bank = this.samples;
 
     // master chain: mix -> glue compressor -> soft limiter -> master volume -> out
     this.mix = this._gain(1);
@@ -149,13 +160,15 @@ export class AudioEngine {
     this.ambVol = this._gain(0, this.mix);
     this.ambIn = this._gain(1, this.ambVol);
 
-    this.music = new MusicPlayer(this, TRACKS);
+    this.music = new MusicPlayer(this, TRACKS, MUSIC);
     this.music.intensity = this.intensity;
     this.ride = new RideSound(this);
     this.ambience = new Ambience(this);
     this.fx = makeSfx(this);
 
     this._applyLevels(0);
+    // effects, dombra notes and loops are small: fetch them now (after the first input)
+    this._preload = this.offline ? Promise.resolve() : this.samples.preloadSmall();
     if (this._wantTrack !== 'off') this.music.play(this._wantTrack, 1.2);
     if (this._wantAmb !== 'off') this.ambience.set(this._wantAmb);
   }
@@ -215,13 +228,33 @@ export class AudioEngine {
     this._applyLevels(0.06);
   }
 
-  // ------------------------------------------------------------ music
-  get tracks() { return TRACK_LIST.map((t) => ({ id: t.id, title: { ...t.title } })); }
+  /** Music only (not effects): dip for a moment, e.g. under the finish flourish. */
+  duckMoment(t, depth = 0.35, hold = 3) {
+    if (!this._built) return;
+    for (const g of [this.musicIn, this.roomIn, this.hallIn]) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(depth, t, 0.08);
+      g.gain.setTargetAtTime(1, t + hold, 0.6);
+    }
+  }
 
-  get currentTrack() { return this._built ? this.music.id : this._wantTrack; }
+  // ------------------------------------------------------------ music
+  /** Selector list: dombra Jingle Bells first, shipped recordings, synth tracks, shuffle, off. */
+  get tracks() {
+    const ids = MUSIC_ORDER.filter(hasTrack);
+    for (const id of Object.keys(TRACKS)) if (!ids.includes(id)) ids.push(id);
+    const title = (id) => (TRACKS[id] ? { ...TRACKS[id].title } : { ru: id, kk: id, en: id });
+    return [...ids.map((id) => ({ id, title: title(id) })), ...EXTRA.map((t) => ({ id: t.id, title: { ...t.title } }))];
+  }
+
+  /** Selected entry ('shuffle' while shuffling). */
+  get currentTrack() { return this._built ? (this.music.shuffle ? 'shuffle' : this.music.id) : this._wantTrack; }
+
+  /** The track actually sounding (differs from currentTrack in shuffle). */
+  get nowPlaying() { return this._built ? this.music.id : 'off'; }
 
   playTrack(id) {
-    const want = TRACKS[id] ? id : 'off';
+    const want = hasTrack(id) || id === 'shuffle' ? id : 'off';
     this._wantTrack = want;
     if (!this._built) return;
     this.music.play(want, 1.2);
@@ -260,16 +293,41 @@ export class AudioEngine {
     const gap = MIN_GAP[name];
     if (gap && now - (this._last[name] ?? -1) < gap) return;
     this._last[name] = now;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    // repeated physical sounds never come out twice the same: ±5 % pitch
+    const jit = JITTER[name];
+    if (jit) this.kit.pitch = 1 + (Math.random() * 2 - 1) * jit;
     try {
-      fn(now + 0.005, opts && typeof opts === 'object' ? opts : {});
+      const rec = this.samples.sfx(name);
+      if (rec) {
+        this._sampleSfx(name, rec, o, now + 0.005);
+        if (rec.def.layer) fn(now + 0.005, o);
+      } else fn(now + 0.005, o);
     } catch (e) {
       // never let a sound break the game loop; report once per effect
       if (!this._warned.has('err:' + name)) {
         this._warned.add('err:' + name);
         console.error(`[audio] sfx "${name}" failed`, e);
       }
+    } finally {
+      this.kit.pitch = 1; // music and other effects never inherit the jitter
     }
   }
+
+  /** Play a recorded effect (assets.js SFX) on its bus, pitched/levelled by the game's options. */
+  _sampleSfx(name, { buf, def }, o, t) {
+    const bus = { dry: this.sfxDry, room: this.sfxRoom, hall: this.sfxHall, big: this.sfxBig }[def.bus] || this.sfxRoom;
+    const semis = SAMPLE_PITCH[name] ? SAMPLE_PITCH[name](o) : 0;
+    const level = SAMPLE_GAIN[name] ? SAMPLE_GAIN[name](o) : 1;
+    const pan = Number.isFinite(+o.pan) ? clamp(+o.pan, -1, 1) * 0.8 : 0;
+    this.kit.buffer(bus, t, buf, { gain: (def.gain ?? 0.7) * level, rate: Math.pow(2, semis / 12), pan });
+  }
+
+  /** Arch passed: a chime that climbs with the level (1, 2, 3 …). */
+  archPass(level = 1) { this.sfx('archPass', { level }); }
+
+  /** Quest finished: short warm fanfare. */
+  questDone() { this.sfx('questDone'); }
 
   static get sfxNames() { return SFX_NAMES.slice(); }
 
@@ -292,8 +350,10 @@ export class AudioEngine {
       state: this.ctx ? this.ctx.state : 'none',
       voices: this._built ? this.kit.voices : 0,
       track: this.currentTrack,
+      playing: this.nowPlaying,
       intensity: this.intensity,
       fading: this._built ? this.music.fading.length : 0,
+      files: this._built ? this.samples.bufs.size : 0,
     };
   }
 
@@ -305,14 +365,23 @@ export class AudioEngine {
   }
 
   // ------------------------------------------------------------ testing
-  /** Render a track offline; returns { peak, rms, nan }. */
-  static async renderOffline(trackId, seconds = 8, { intensity = 0.5, sampleRate = 44100, raw = false, sfx = null } = {}) {
+  /** The asset manifest (tests point slots at generated files). */
+  static get assets() { return ASSETS; }
+
+  /**
+   * Render offline; returns { peak, rms, nan, file }. `file` is true when a
+   * recorded file played (track or effect) instead of the synth.
+   * offset: start the track this many seconds in (renders a later section).
+   */
+  static async renderOffline(trackId, seconds = 8, { intensity = 0.5, sampleRate = 44100, raw = false, sfx = null, offset = 0 } = {}) {
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const len = Math.ceil(seconds * sampleRate);
+    const len = Math.ceil((seconds + offset) * sampleRate);
     const ctx = new OAC(2, len, sampleRate);
     const eng = new AudioEngine({ context: ctx });
     eng.setMusicIntensity(intensity);
     await eng.unlock();
+    await eng.samples.preloadSmall();
+    await eng.music.preload(trackId);
     if (raw) {
       // debug: measure the signal before the soft limiter
       eng.limitIn.disconnect();
@@ -320,13 +389,26 @@ export class AudioEngine {
       eng.comp.connect(eng.masterVol);
     }
     eng.playTrack(trackId);
-    if (eng.music.current) eng.music.current.scheduleUntil(seconds + 0.5);
-    if (sfx) eng.fx[sfx.name](sfx.at ?? 0.3, sfx.opts || {}); // debug: fire a one-shot after the compressor settles
+    // schedule in slices like the live engine does (one big pass would hit the voice cap)
+    const total = seconds + offset;
+    const slice = 0.5;
+    eng.music.tick(slice + 0.25);
+    for (let ts = slice; ts < total; ts += slice) {
+      ctx.suspend(ts).then(() => { eng.music.tick(slice + 0.25); ctx.resume(); });
+    }
+    let file = !!(eng.music.current && eng.music.current.isFile);
+    if (sfx) {
+      // debug: fire a one-shot after the compressor settles (recorded file if shipped)
+      const at = offset + (sfx.at ?? 0.3);
+      const rec = eng.samples.sfx(sfx.name);
+      if (rec) { eng._sampleSfx(sfx.name, rec, sfx.opts || {}, at); file = true; } else eng.fx[sfx.name](at, sfx.opts || {});
+    }
     const buf = await ctx.startRendering();
     let peak = 0, sum = 0, nan = false;
+    const from = Math.floor(offset * sampleRate);
     for (let ch = 0; ch < buf.numberOfChannels; ch++) {
       const d = buf.getChannelData(ch);
-      for (let i = 0; i < d.length; i++) {
+      for (let i = from; i < d.length; i++) {
         const v = d[i];
         if (v !== v) { nan = true; continue; }
         const a = Math.abs(v);
@@ -334,8 +416,19 @@ export class AudioEngine {
         sum += v * v;
       }
     }
-    const rms = Math.sqrt(sum / (buf.length * buf.numberOfChannels));
-    return { peak, rms, nan };
+    const rms = Math.sqrt(sum / ((buf.length - from) * buf.numberOfChannels));
+    // effects: rms over the audible part only, and a rough pitch (zero crossings after 0.3 s)
+    const d0 = buf.getChannelData(0);
+    let first = -1, last = -1;
+    for (let i = from; i < d0.length; i++) if (Math.abs(d0[i]) > 1e-3) { if (first < 0) first = i; last = i; }
+    let asum = 0;
+    for (let i = Math.max(0, first); i <= last; i++) asum += d0[i] * d0[i];
+    const activeRms = first < 0 ? 0 : Math.sqrt(asum / (last - first + 1));
+    let zc = 0;
+    const z0 = from + Math.floor(0.3 * sampleRate), z1 = Math.min(d0.length, from + Math.floor(1.0 * sampleRate));
+    for (let i = z0 + 1; i < z1; i++) if ((d0[i - 1] < 0) !== (d0[i] < 0)) zc++;
+    const pitch = z1 > z0 ? zc / 2 / ((z1 - z0) / sampleRate) : 0;
+    return { peak, rms, nan, file, activeRms, pitch };
   }
 }
 

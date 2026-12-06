@@ -100,6 +100,7 @@ export function makeWaves(ctx) {
     warm: periodic(ctx, 24, (k) => [0, (1 / k) * roll(k, 3.5)]),
     organ: periodic(ctx, 8, (k) => [0, [0, 1, 0.45, 0.22, 0.12, 0.05, 0.03, 0.02, 0.01][k] || 0]),
     voice: periodic(ctx, 40, (k) => [0, (1 / k) * roll(k, 7)]),
+    flute: periodic(ctx, 8, (k) => [0, [0, 1, 0.3, 0.13, 0.05, 0.03, 0.012, 0.008, 0.004][k] || 0]),
   };
 }
 

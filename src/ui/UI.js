@@ -159,7 +159,7 @@ export class UI {
   setPixels(mode) { this.pixels = mode; this.$('pixels').textContent = `${t('pixels')}: ${t(mode === 'pixel' ? 'px_pixel' : 'px_fine')}`; }
   setTrack(title) {
     this.trackTitle = title;
-    const s = typeof title === 'object' ? (title[getLang()] || title.ru) : title;
+    const s = typeof title === 'object' ? (title[getLang()] || title.ru) : t(title);
     this.$('mtitle').textContent = s; this.$('pmtitle').textContent = s;
   }
   setRecords(data) {

@@ -3,8 +3,8 @@
 // timers. Tracks are data (see tracks/*.js) compiled to a 16th-note grid.
 import { clamp, noteToMidi, smoothstep, makeRng } from './core.js';
 
-const DRUMS = new Set(['kick', 'snare', 'hat', 'sleigh', 'shaker']);
-const CHORDS = new Set(['pad', 'stab']);
+const DRUMS = new Set(['kick', 'snare', 'hat', 'sleigh', 'shaker', 'asatayak', 'dauylpaz']);
+const CHORDS = new Set(['pad', 'stab', 'strum']);
 
 /** Layer gain as a function of music intensity 0..1. */
 export function layerAmount(layer, x) {
@@ -115,6 +115,8 @@ export class TrackInstance {
     this.stepDur = 60 / def.bpm / 4;
     this.step = 0;
     this.next = startTime;
+    this.t0 = startTime;
+    this.cutAt = Infinity;
     this.stopped = false;
     this.loops = [];
     if (def.onStart) def.onStart(this, startTime);
@@ -189,8 +191,14 @@ export class TrackInstance {
     else fn.call(this.kit, bus.input, time, midi, dur, v, o);
   }
 
+  /** Time the loop comes back to its first step. */
+  boundary() {
+    return this.next + ((this.totalSteps - this.step) % this.totalSteps) * this.stepDur;
+  }
+
   scheduleUntil(tEnd) {
     if (this.stopped && this.next > this.stopAt) return;
+    tEnd = Math.min(tEnd, this.cutAt);
     const now = this.ctx.currentTime;
     // fell behind (tab throttled / resumed): jump forward instead of bursting
     if (this.next < now - 0.05) this.next = now + 0.03;
@@ -240,10 +248,11 @@ export class TrackInstance {
     this.loops.push({ src, nodes });
   }
 
-  stop(t, fade = 1.2) {
+  stop(t, fade = 1.2, cutAt = Infinity) {
     if (this.stopped) return;
     this.stopped = true;
     this.stopAt = t + fade;
+    this.cutAt = cutAt; // shuffle: never start the loop again under the fade
     for (const g of [this.out, this.roomOut, this.hallOut]) {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(g.gain.value, t);
@@ -267,30 +276,146 @@ export class TrackInstance {
   }
 }
 
+/**
+ * A recorded track (assets.js MUSIC): one looping BufferSource with a fade.
+ * Same surface as TrackInstance, so the player treats both alike.
+ */
+export class FileTrack {
+  constructor(engine, id, rec, buffer, startTime, fadeIn = 1.2) {
+    const ctx = engine.ctx;
+    this.engine = engine;
+    this.ctx = ctx;
+    this.id = id;
+    this.file = rec.file;
+    this.isFile = true;
+    this.out = ctx.createGain();
+    this.out.connect(engine.musicIn);
+    this.out.gain.setValueAtTime(0, startTime);
+    this.out.gain.linearRampToValueAtTime(rec.gain ?? 0.8, startTime + Math.max(0.02, fadeIn));
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const loopEnd = rec.loopEnd || buffer.duration;
+    const loopStart = Math.min(rec.loopStart || 0, loopEnd - 0.5);
+    src.loopStart = loopStart;
+    src.loopEnd = loopEnd;
+    src.connect(this.out);
+    src.start(startTime);
+    this.src = src;
+    this.t0 = startTime;
+    this.first = loopEnd;
+    this.lapDur = loopEnd - loopStart;
+    this.stopped = false;
+  }
+
+  /** Next loop boundary (end of the current pass through the file). */
+  boundary() {
+    const el = this.ctx.currentTime - this.t0;
+    if (el < this.first) return this.t0 + this.first;
+    return this.t0 + this.first + Math.ceil((el - this.first + 1e-3) / this.lapDur) * this.lapDur;
+  }
+
+  scheduleUntil() {}
+  setIntensity() {}
+
+  stop(t, fade = 1.2, cutAt = Infinity) {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.stopAt = t + fade;
+    const g = this.out.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(0, t + fade);
+    this.src.stop(Math.min(t + fade + 0.05, cutAt));
+    this.src.onended = () => {
+      this.src.disconnect();
+      this.out.disconnect();
+      this.done = true;
+      // decoded music is big: free it unless the same file plays again
+      if (this.engine.music.current?.file !== this.file) this.engine.samples.release(this.file);
+    };
+  }
+}
+
+/** Minimum seconds a track plays in shuffle before the next one comes in. */
+const SHUFFLE_MIN = 45;
+
 export class MusicPlayer {
-  constructor(engine, tracks) {
+  constructor(engine, tracks, recorded = {}) {
     this.engine = engine;
     this.tracks = tracks;
+    this.recorded = recorded;
     this.current = null;
     this.fading = [];
     this.intensity = 0.3;
     this.paused = false;
+    this.shuffle = false;
+    this.shuffleMin = SHUFFLE_MIN;
     this.id = 'off';
+    this._rng = Math.random;
+  }
+
+  has(id) { return !!(this.tracks[id] || (this.recorded[id] && this.recorded[id].file)); }
+
+  /** Every playable track id (recorded ones only once their file is shipped). */
+  ids() {
+    const out = Object.keys(this.tracks);
+    for (const [id, r] of Object.entries(this.recorded)) if (r.file && !out.includes(id)) out.push(id);
+    return out;
   }
 
   play(id, fade = 1.2) {
+    if (id === 'shuffle') {
+      if (this.shuffle && this.current) return;
+      this.shuffle = true;
+      this._start(this._pick(), fade);
+      return;
+    }
+    if (!this.shuffle && id === this.id && this.current) return;
+    this.shuffle = false;
+    this._start(this.has(id) ? id : 'off', fade);
+  }
+
+  /** Next shuffle pick: recorded tracks first when there are any, never the same twice. */
+  _pick() {
+    const all = this.ids().filter((x) => x !== this.id);
+    const rec = all.filter((x) => this.recorded[x] && this.recorded[x].file && !this.engine.samples.failed.has(this.recorded[x].file));
+    const pool = rec.length >= 2 ? rec : all;
+    return pool.length ? pool[Math.floor(this._rng() * pool.length) % pool.length] : this.id;
+  }
+
+  _start(id, fade = 1.2, at, cutAt) {
     const ctx = this.engine.ctx;
-    if (id === this.id && this.current) return;
     const now = ctx.currentTime;
+    const t = Math.max(now, at ?? now);
     if (this.current) {
-      this.current.stop(now, fade);
+      this.current.stop(t, fade, cutAt);
       this.fading.push(this.current);
       this.current = null;
     }
-    this.id = this.tracks[id] ? id : 'off';
-    if (this.id !== 'off') {
-      this.current = new TrackInstance(this.engine, this.tracks[id], now + 0.05, this.intensity, fade);
+    this.id = id;
+    if (id === 'off') return;
+    const rec = this.recorded[id];
+    if (rec && rec.file) {
+      const buf = this.engine.samples.get(rec.file);
+      if (buf) {
+        this.current = new FileTrack(this.engine, id, rec, buf, t + 0.05, fade);
+        return;
+      }
+      // not decoded yet: play the synth twin meanwhile (if any), switch when ready
+      if (this.tracks[id]) this.current = new TrackInstance(this.engine, this.tracks[id], t + 0.05, this.intensity, fade);
+      this.engine.samples.load(rec.file).then((b) => {
+        if (b && this.id === id && (!this.current || !this.current.isFile)) this._start(id, 1.5);
+      });
+      return;
     }
+    if (this.tracks[id]) this.current = new TrackInstance(this.engine, this.tracks[id], t + 0.05, this.intensity, fade);
+  }
+
+  /** Decode a recorded track ahead of time (offline checks). */
+  preload(id) {
+    const rec = this.recorded[id];
+    return rec && rec.file ? this.engine.samples.load(rec.file) : Promise.resolve(null);
   }
 
   setIntensity(x) {
@@ -301,10 +426,17 @@ export class MusicPlayer {
 
   tick(lookahead) {
     if (this.paused) return;
-    const tEnd = this.engine.ctx.currentTime + lookahead;
+    const now = this.engine.ctx.currentTime;
+    const tEnd = now + lookahead;
     if (this.current) this.current.scheduleUntil(tEnd);
     for (const f of this.fading) f.scheduleUntil(Math.min(tEnd, f.stopAt));
-    this.fading = this.fading.filter((f) => !f.done && this.engine.ctx.currentTime < f.stopAt + 4);
+    this.fading = this.fading.filter((f) => !f.done && now < f.stopAt + 4);
+    // shuffle: change track on a loop boundary once it has played long enough
+    const c = this.current;
+    if (this.shuffle && c) {
+      const b = c.boundary();
+      if (b - c.t0 >= this.shuffleMin && b <= tEnd + 0.6) this._start(this._pick(), 1.2, b - 0.5, b);
+    }
   }
 
   setPaused(on) {
