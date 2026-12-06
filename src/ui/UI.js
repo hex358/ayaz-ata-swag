@@ -10,6 +10,8 @@ const ICON = {
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z" fill="currentColor"/></svg>',
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   paw: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16" rx="4.6" ry="3.8" fill="currentColor"/><circle cx="6.5" cy="10.5" r="2" fill="currentColor"/><circle cx="10" cy="7" r="2" fill="currentColor"/><circle cx="14" cy="7" r="2" fill="currentColor"/><circle cx="17.5" cy="10.5" r="2" fill="currentColor"/></svg>',
+  arch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10a7 7 0 0 1 14 0v11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="5" r="1.8" fill="currentColor"/><path d="M2.5 21h5M16.5 21h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  archOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10a7 7 0 0 1 14 0v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".55"/><path d="m4 4 16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   carrot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 15 9l2 2L7 21c-1 .7-2.6-.6-2-2Z" fill="currentColor"/><path d="M15 9c0-2 1-4 3-5M16 10c2 0 4-1 5-3M15.5 9.5l3-3" stroke="#3f8f5a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
 };
 
@@ -39,6 +41,7 @@ export class UI {
           <div class="pill seg ui-hit" id="langs"></div>
           <button class="pill ui-hit" id="pixels"></button>
           <button class="pill ui-hit" id="tod" hidden></button>
+          <button class="pill ui-hit" id="archstart" hidden></button>
           <button class="pill ui-hit" id="recbtn"><span data-t="records"></span></button>
         </div>
         <p class="hint" id="controls"></p>
@@ -47,7 +50,7 @@ export class UI {
 
       <section id="hud" class="hud" hidden>
         <div class="hud-tl"><div class="clock" id="clock"></div><div class="radio" id="radio" hidden><i class="ava"></i><div><b data-t="akshakar"></b><span id="radiotext"></span></div></div></div>
-        <div class="hud-tc"><div class="score" id="score">0</div></div>
+        <div class="hud-tc"><div class="score" id="score">0</div><div class="archc" id="archc" hidden></div></div>
         <div class="hud-tr"><div class="gifts" id="gifts"></div><div class="quest" id="quest"></div><button class="icon pausebtn ui-hit" id="pausebtn" aria-label="pause">${ICON.pause}</button></div>
         <div class="trick" id="trick"><div class="trick-names" id="tnames"></div><div class="trick-pts" id="tpts"></div><div class="trick-bar"><i id="tbar"></i></div></div>
         <div class="toasts" id="toasts"></div>
@@ -104,6 +107,7 @@ export class UI {
     click('pmprev', () => h.onMusic(-1)); click('pmnext', () => h.onMusic(1));
     click('pixels', () => h.onPixels());
     click('tod', () => h.onTod?.());
+    click('archstart', () => h.onArchStart?.());
     click('recbtn', () => { const r = this.$('records'); r.hidden = !r.hidden; });
     click('resume', () => h.onResume());
     click('restart', () => h.onRestart());
@@ -126,6 +130,7 @@ export class UI {
     this.$('controls').textContent = t(this.touch ? 'controls_touch' : 'controls_kb');
     this.setPixels(this.pixels);
     this.setTod(this.tod || localStorage.getItem('aa_tod') || 'evening');
+    if (this.archStart) this.setArchStart(this.archStart);
     if (this.trackTitle) this.setTrack(this.trackTitle);
     if (this.recordsData) this.setRecords(this.recordsData);
   }
@@ -137,13 +142,13 @@ export class UI {
     box.innerHTML = `<div class="seg pill ui-hit">${ids.map((m) => `<button class="${m === this.map ? 'on' : ''}" role="radio" aria-checked="${m === this.map}" data-map="${m}">${t('map_' + m)}</button>`).join('')}</div><span class="map-d">${t('map_' + this.map + '_d')}</span>`;
     for (const b of box.querySelectorAll('button')) b.addEventListener('click', (e) => {
       e.stopPropagation(); e.currentTarget.blur(); this.h.click?.();
-      this.map = b.dataset.map; this._maps(); this.h.onMap?.(this.map);
+      this.map = b.dataset.map; this._maps(); this.h.onMap?.(this.map); this._modes();
     });
   }
 
   _modes() {
     const M = this.$('title').querySelector('.modes');
-    const modes = ['story', 'three', 'free'];
+    const modes = this.map === 'shymbulak' || !this.map ? ['story', 'arches', 'three', 'free'] : ['story', 'three', 'free'];
     M.innerHTML = modes.map((m) => `
       <button class="mode ${m === this.mode ? 'on' : ''}" role="radio" aria-checked="${m === this.mode}" data-m="${m}">
         <b>${t('mode_' + m)}</b><span>${t('mode_' + m + '_d')}</span>
@@ -151,8 +156,12 @@ export class UI {
     for (const b of M.querySelectorAll('.mode')) b.addEventListener('click', (e) => {
       e.stopPropagation(); this.h.click?.();
       this.mode = b.dataset.m; this._modes(); this.h.onMode?.(this.mode); this.setTod(this.tod || 'evening');
+      if (this.archStart) this.setArchStart(this.archStart);
     });
   }
+
+  /** «60 арок»: which checkpoint to start from (shown only for that mode) */
+  setArchStart(n) { this.archStart = n; const b = this.$('archstart'); b.textContent = t('arch_start').replace('{n}', n); b.hidden = this.mode !== 'arches'; }
 
   setTod(v) { this.tod = v; const b = this.$('tod'); b.textContent = `${t('tod')}: ${t('tod_' + v)}`; b.hidden = this.mode !== 'free'; }
   setTouch(v) { this.touch = v; this.$('controls').textContent = t(v ? 'controls_touch' : 'controls_kb'); }
@@ -165,9 +174,11 @@ export class UI {
   setRecords(data) {
     this.recordsData = data;
     const el = this.$('records');
-    const rows = ['story', 'three', 'free'].map((m) => {
+    const mt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    const rows = ['story', 'arches', 'three', 'free'].filter((m) => data[m]).map((m) => {
       const list = (data[m] || []).slice(0, 3);
-      const items = list.length ? list.map((r, i) => `<li><i>${i + 1}</i><span>${fmt(r.score)}</span><em>${r.date || ''}</em></li>`).join('') : `<li class="empty">${t('no_records')}</li>`;
+      const val = (r) => (r.level ? `${r.level}/60 · ${mt(r.time || 0)}${r.from > 1 ? ` (${r.from}→)` : ''}` : fmt(r.score));
+      const items = list.length ? list.map((r, i) => `<li><i>${i + 1}</i><span>${val(r)}</span><em>${r.date || ''}</em></li>`).join('') : `<li class="empty">${t('no_records')}</li>`;
       return `<div><b>${t('mode_' + m)}</b><ol>${items}</ol></div>`;
     }).join('');
     el.innerHTML = rows;
@@ -188,6 +199,7 @@ export class UI {
     this.$('tip').classList.remove('show');
     this.$('quest').innerHTML = '';
     this.$('radio').hidden = true;
+    this.$('archc').hidden = true; this._ak = '';
     if (this.touch) { const th = this.$('touchhint'); th.hidden = false; clearTimeout(this._th); this._th = setTimeout(() => (th.hidden = true), 6000); }
   }
 
@@ -207,6 +219,21 @@ export class UI {
     if (g._k === key) return;
     g._k = key;
     g.innerHTML = Array.from({ length: total }, (_, i) => `<i class="g ${i < done ? 'on' : ''}">${ICON.gift}</i>`).join('');
+  }
+  /** the arch counter under the score: passed (or current level) / total, misses, level timer */
+  setArches(n, total, miss = 0, time = null) {
+    const el = this.$('archc');
+    const key = n + '/' + total + '/' + miss + '/' + (time === null);
+    if (this._ak !== key) {
+      this._ak = key;
+      el.hidden = false;
+      el.innerHTML = `${ICON.arch}<b>${n}/${total}</b>${miss ? `<span class="am">${ICON.archOff}${miss}</span>` : ''}${time !== null ? '<span class="at" id="archt"></span>' : ''}`;
+      this._at = '';
+    }
+    if (time !== null) {
+      const v = `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.${Math.floor((time * 10) % 10)}`;
+      if (v !== this._at) { this._at = v; el.querySelector('#archt').textContent = v; }
+    }
   }
   setQuest(items) {
     this.$('quest').innerHTML = items.map((k) => `<i class="q">${ICON[k] || ''}</i>`).join('');

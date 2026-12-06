@@ -95,6 +95,11 @@ h1 { margin: 0; font-family: var(--head); font-weight: 900; font-size: clamp(54p
 .clock.urgent svg { color: #ff8f7a; }
 .score { font-weight: 900; font-size: 26px; padding: 6px 16px; color: var(--ink); text-shadow: 0 3px 0 rgba(0,0,0,0.35); }
 .score.bump { animation: bump 220ms var(--ease); }
+.archc { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px auto 0; padding: 4px 12px; width: max-content; border-radius: 999px; background: var(--glass); font-weight: 800; font-size: 16px; }
+.archc svg { color: var(--warm); }
+.archc .am { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 14px; }
+.archc .am svg { color: var(--muted); }
+.archc .at { color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 3.6em; }
 .gifts { display: flex; gap: 4px; padding: 6px 10px; border-radius: 999px; background: var(--glass); }
 .gifts .g { width: 28px; height: 28px; display: grid; place-items: center; color: rgba(255,255,255,0.25); --ribbon: rgba(255,255,255,0.35); transition: transform 250ms var(--ease); }
 .gifts .g svg { width: 24px; height: 24px; }

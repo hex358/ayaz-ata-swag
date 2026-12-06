@@ -171,6 +171,22 @@ const S = {
   npc_miner: { ru: 'Серик-ага, шахтёр', kk: 'Серік аға, кенші', en: 'Serik, a miner' },
   npc_aigerim: { ru: 'Айгерим', kk: 'Әйгерім', en: 'Aigerim' },
   npc_nurlan: { ru: 'Тренер Нурлан', kk: 'Жаттықтырушы Нұрлан', en: 'Coach Nurlan' },
+
+  // arches (қақпа): 60 levels over the run, the «60 арок» mode
+  mode_arches: { ru: '60 арок', kk: '60 қақпа', en: '60 Arches' },
+  mode_arches_d: { ru: 'Каждая арка — уровень. Промахнулся — мягко вернёшься к прошлой', kk: 'Әр қақпа — бір деңгей. Өтпей қалсаң, алдыңғысына жайлап ораласың', en: 'Every arch is a level. Miss one and you glide back to the last' },
+  arch_level: { ru: 'Уровень {n} / {N}', kk: 'Деңгей {n} / {N}', en: 'Level {n} / {N}' },
+  arch_missed: { ru: 'Мимо арки', kk: 'Өтіп кеттің', en: 'Missed the arch' },
+  arch_retry: { ru: 'Мимо! Ещё разок', kk: 'Өтіп кеттің! Тағы бір рет', en: 'Missed! One more go' },
+  arch_quick: { ru: 'быстро!', kk: 'жылдам!', en: 'quick!' },
+  arch_saved: { ru: 'Сохранено — в следующий раз можно отсюда', kk: 'Сақталды — келесі жолы осы жерден', en: 'Saved — next time you can start here' },
+  arch_start: { ru: 'Старт: уровень {n}', kk: 'Бастау: {n}-деңгей', en: 'Start: level {n}' },
+  stat_arches: { ru: 'Арки', kk: 'Қақпа', en: 'Arches' },
+  stat_level: { ru: 'Уровень', kk: 'Деңгей', en: 'Level' },
+  stat_retries: { ru: 'Повторы', kk: 'Қайталау', en: 'Retries' },
+  stat_quick: { ru: 'Быстрые уровни', kk: 'Жылдам деңгейлер', en: 'Quick levels' },
+  result_arches: { ru: 'Все 60 арок!', kk: 'Барлық 60 қақпа!', en: 'All 60 arches!' },
+  result_arches_d: { ru: 'Медеу встречает тебя огнями', kk: 'Медеу сені шамдарымен қарсы алды', en: 'Medeu greets you with its lights' },
 };
 
 // Dialogue inside the houses: arrays of lines

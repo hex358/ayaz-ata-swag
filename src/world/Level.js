@@ -4,6 +4,7 @@
 import { mulberry32, clamp } from './Track.js';
 import { MAPS, zoneAt, inRanges } from './maps.js';
 import { t as tr8 } from '../ui/i18n.js';
+import { planArches } from './Arches.js';
 
 export const SEG = 100;
 
@@ -40,16 +41,19 @@ export class Level {
   constructor(track, mode, map = MAPS.shymbulak) {
     this.track = track;
     this.map = map;
-    this.mode = mode; // 'story' | 'free' | 'three'
+    this.mode = mode; // 'story' | 'free' | 'three' | 'arches' (the story run without houses: 60 levels)
+    this.spine = mode === 'story' || mode === 'arches';
     this.seed = track.seed;
     this.segments = new Map();
     this.houses = [];
     this.radio = []; // {s, key}
     this.genUpTo = -1;
-    this.finishS = mode === 'story' ? map.length : undefined;
+    this.finishS = this.spine ? map.length : undefined;
     this.fixed = [];
-    if (mode === 'story') this._story();
+    if (this.spine) this._story();
+    if (mode === 'arches') this._dropHouses();
     this._mapItems();
+    this.archPlan = planArches(this); // arches (levels) over the run; obstacles near them follow src/game/Levels.js
   }
 
   _text(key) { return tr8(key); }
@@ -183,7 +187,7 @@ export class Level {
 
   /** endless: houses every ~650-800 m */
   _ensureHouses(s) {
-    if (this.mode === 'story') return;
+    if (this.spine) return;
     if (!this._nextHouseS) { this._nextHouseS = 520; this._hi = 0; }
     while (this._nextHouseS < s + 900) {
       for (const [a, b] of this.map.noHouse || []) if (this._nextHouseS > a - 40 && this._nextHouseS < b + 40) this._nextHouseS = b + 40;
@@ -215,7 +219,7 @@ export class Level {
       if (h.s - 70 >= s0 && h.s - 70 < s1) items.push({ type: 'sign', s: h.s - 70, u: h.side * (t.halfWidthBase(h.s - 70) - 1), key: 'house_' + (h.npcId || h.id), arrow: h.side > 0 ? 'right' : 'left', house: h });
       if (h.s >= s0 && h.s < s1) items.push({ type: 'house', s: h.s, house: h });
     }
-    const story = this.mode === 'story';
+    const story = this.spine;
     const tutorialEnd = story ? 620 : 140;
     const finishS = story ? this.map.length : Infinity;
     if (s0 >= tutorialEnd && s1 < finishS - 60) this._procedural(i, s0, items);
@@ -224,6 +228,8 @@ export class Level {
   }
 
   difficulty(s) {
+    const A = this.archAt(s);
+    if (A) return A.p.d;
     if (this.mode === 'story') return clamp((s - 600) / 4000, 0, 1);
     return clamp(s / 6000, 0, 1);
   }
@@ -242,6 +248,7 @@ export class Level {
       if (o.solid && houseNear(o.s)) return false;
       if (o.u !== undefined && t.forks.length && t.onIsland(o.u, o.s, o.type === 'tangerine' ? 1.5 : 3)) return false;
       if (o.type !== 'tangerine' && inRanges(this.map.noFeature, o.s, 6)) return false;
+      if (o.type !== 'tangerine' && this.archBlocks(o)) return false;
       items.push(o);
       return true;
     };
@@ -249,7 +256,7 @@ export class Level {
 
     // 1) always a tangerine line somewhere in the segment
     {
-      const sA = s0 + R(5, 40), n = 8 + Math.floor(R(0, 7));
+      const sA = s0 + R(5, 40), n = Math.round((8 + Math.floor(R(0, 7))) * (this.archAt(s0 + 50)?.p.tang ?? 1));
       const amp = R(2, 8), ph = R(0, 6), off = R(-5, 5);
       for (let k = 0; k < n; k++) add({ type: 'tangerine', s: sA + k * 6, u: off + Math.sin(ph + k * 0.5) * amp });
     }
@@ -326,6 +333,62 @@ export class Level {
       const u = (rnd() < 0.5 ? -1 : 1) * R(w * 0.75, w + 2);
       if (treeOK(s)) add({ type: 'tree', s, u, h: R(7, 12), solid: true });
       else add({ type: 'rock', s, u, size: R(0.9, 1.7), solid: true });
+    }
+    this._archItems(s0, add, R, treeOK);
+  }
+
+  // ---------------------------------------------------------------- arches (levels)
+  /** the story run without houses: «60 арок» keeps the spine, the jumps and the finish */
+  _dropHouses() {
+    this.houses.length = 0;
+    this.track.pockets.length = 0;
+    this.radio.length = 0;
+    this.fixed = this.fixed.filter((f) => f.type !== 'quest' && f.key !== 'tut_house');
+  }
+
+  /** the arch level whose stretch holds s (from the previous arch up to this one) */
+  archAt(s) {
+    const P = this.archPlan;
+    if (!P) return null;
+    for (const L of P.levels) if (s <= L.s + 4) return L;
+    return null;
+  }
+
+  /** keep every arch line clear: nothing solid in the corridor, no kicker flight into an arch, levels 1–10 can't be failed */
+  archBlocks(o) {
+    const P = this.archPlan;
+    if (!P || !(o.solid || o.type === 'kicker' || o.type === 'fence')) return false;
+    const A = this.archAt(o.s);
+    if (A && A.p.safe && o.solid && Math.abs(o.u ?? 0) < this.track.halfWidthBase(o.s) * 0.8) return true;
+    for (const L of P.levels) {
+      const ds = o.s - L.s;
+      if (ds < -130 || ds > 30) continue;
+      if (o.type === 'kicker' && ds > -50 && ds < 4) return true;
+      if (o.type === 'fence' && ds > -32 && ds < 10) return true;
+      for (const g of L.gates) {
+        const du = Math.abs((o.u ?? 0) - g.u);
+        if (o.type === 'ratrak' && ds > -130 && ds < 20 && du < g.w / 2 + 4) return true;
+        if (ds > -42 && ds < 8 && du < g.w / 2 + 2.4) return true;
+      }
+    }
+    return false;
+  }
+
+  /** what stands around the arches of this segment: flanking obstacles by the table, a tangerine guide on the first levels */
+  _archItems(s0, add, R, treeOK) {
+    const P = this.archPlan;
+    if (!P) return;
+    for (const L of P.levels) {
+      if (L.s < s0 || L.s >= s0 + SEG) continue;
+      const g = L.gates[0], p = L.p;
+      for (let k = 0; k < p.trail; k++) add({ type: 'tangerine', s: L.s - 6 * (p.trail - 1 - k) + 4, u: g.u });
+      const n = Math.round(p.d * 5);
+      for (let k = 0; k < n; k++) {
+        const side = k % 2 ? 1 : -1, s = L.s - R(12, 40), u = g.u + side * (g.w / 2 + 2.6 + R(0, 4 + p.d * 3));
+        if (p.safe || R(0, 1) > p.d) add({ type: R(0, 1) < 0.5 ? 'snowman' : 'pile', s, u, soft: true });
+        else if (treeOK(s)) add({ type: 'tree', s, u, h: R(6, 9), solid: true });
+        else add({ type: 'rock', s, u, size: R(0.8, 1.3), solid: true });
+      }
     }
   }
 }

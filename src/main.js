@@ -10,6 +10,7 @@ import { Game, MODES } from './game/Game.js';
 import { getMap, MAPS } from './world/maps.js';
 import { t, setLang, setTouchMode, onLang } from './ui/i18n.js';
 import { preloadCharacters } from './world/characters.js';
+import { unlockedStarts, chosenStart, chooseStart } from './game/Levels.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) { localStorage.clear(); history.replaceState(null, '', location.pathname); }
@@ -30,6 +31,7 @@ class App {
     if (!MODES[this.mode]) this.mode = 'story';
     this.mapId = params.get('map') || localStorage.getItem('aa_map') || 'shymbulak';
     if (!MAPS[this.mapId]) this.mapId = 'shymbulak';
+    if (this.mode === 'arches' && this.mapId !== 'shymbulak') this.mode = 'story'; // the level mode lives on Shymbulak
     this.userTrack = localStorage.getItem('aa_track') || null;
     this.state = 'title';
     this.dlg = null;
@@ -37,7 +39,18 @@ class App {
     this.ui = new UI(document.getElementById('ui'), {
       onPlay: (m) => this.play(m),
       onMode: (m) => this.setMode(m),
-      onMap: (id) => { if (id === this.mapId) return; this.mapId = id; localStorage.setItem('aa_map', id); this.ui.setRecords(this._recs()); this._rebuild(); },
+      onMap: (id) => {
+        if (id === this.mapId) return;
+        this.mapId = id; localStorage.setItem('aa_map', id);
+        if (this.mode === 'arches' && id !== 'shymbulak') { this.mode = 'story'; this.ui.mode = 'story'; localStorage.setItem('aa_mode', 'story'); }
+        this.ui.setRecords(this._recs()); this._rebuild();
+      },
+      onArchStart: () => {
+        const list = unlockedStarts(), cur = chosenStart();
+        const next = list[(list.indexOf(cur) + 1) % list.length];
+        chooseStart(next); this.ui.setArchStart(next);
+        if (this.mode === 'arches' && this.state === 'title') this._rebuild();
+      },
       onMusic: (d) => this.cycleMusic(d),
       onLang: (l) => setLang(l),
       onPixels: () => { const m = this.pipeline.pixelMode === 'pixel' ? 'real' : 'pixel'; this.pipeline.setPixelMode(m); this.ui.setPixels(m); },
@@ -64,6 +77,7 @@ class App {
     this.vol = JSON.parse(localStorage.getItem('aa_vol') || '{"music":0.55,"sfx":0.85}');
     this.ui.setVolumes(this.vol.music, this.vol.sfx);
     this.ui.setRecords(this._recs());
+    this.ui.archStart = chosenStart();
     this.ui.applyLang();
     onLang(() => { this.ui.applyLang(); this._rebuild(); });
     this._trackLabel();
@@ -112,6 +126,7 @@ class App {
   _recs() {
     const out = {};
     for (const m of ['story', 'three', 'free']) out[m] = this.records[this.mapId + ':' + m] || (this.mapId === 'shymbulak' ? this.records[m] : null) || [];
+    if (this.mapId === 'shymbulak') out.arches = this.records['shymbulak:arches'] || [];
     return out;
   }
 
@@ -136,7 +151,18 @@ class App {
     if (dbg.includes('finish') && this.mode === 'story') { this.game.player.reset(this.game.finishS - 220, 18); this.game.camRig.snap(this.game.player); }
     if (dbg === 'short') this.game.timeLeft = Math.min(this.game.timeLeft, 8);
     if (dbg.includes('house') && this.mode === 'story') { const h0 = this.game.level.houses[0]; const back = h0 && this.game.track.halfWidthBase(h0.s) > 30 ? 90 : 65; this.game.player.reset(h0 ? Math.max(40, h0.s - back) : 560, 18); this.game.camRig.snap(this.game.player); }
-    if (params.get('at')) { this.game.player.reset(+params.get('at'), 16); this.game.camRig.snap(this.game.player); }
+    if (params.get('at') && !dbg.includes('arch')) { this.game.player.reset(+params.get('at'), 16); this.game.camRig.snap(this.game.player); }
+    // debug=arch&at=<level>: start just before that arch (story: earlier arches are skipped, «60 арок»: lit)
+    if (dbg.includes('arch') && params.get('at') && this.game.arches.N) {
+      const g = this.game, n = Math.max(1, Math.min(g.arches.N, +params.get('at')));
+      if (g.run) { g.run.start = n; g.run.level = n; g.run.begin(); }
+      else {
+        g.arches.skipTo(n, false);
+        const prev = g.arches.levels[n - 2], s = prev ? prev.s + 3 : 36, x = prev ? prev.gates[0].x : g.track.cx(s);
+        g.player.reset(s, 16); g.player.pos.x = x; g.player.pos.y = g.track.ground(x, s); g.prevS = s;
+        g.camRig.snap(g.player);
+      }
+    }
     if (dbg.includes('puppy')) { this.game.items.puppy = true; if (this.game.rig.parts.puppyInBag) this.game.rig.parts.puppyInBag.visible = true; }
     if (dbg.includes('night')) { this.game.cfg = { ...this.game.cfg, night0: 0.85, night1: 0.9 }; }
   }
@@ -202,7 +228,7 @@ class App {
     const list = (this.records[rk] || []).slice();
     const top = list.length ? list[0].score : 0;
     const isRec = r.score > 0 && r.score > top;
-    list.push({ score: r.score, date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) });
+    list.push({ score: r.score, date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }), ...(r.level ? { level: r.level, time: r.time, from: r.from } : {}) });
     list.sort((a, b) => b.score - a.score);
     this.records[rk] = list.slice(0, 5);
     localStorage.setItem('aa_records', JSON.stringify(this.records));
@@ -328,7 +354,10 @@ class App {
       const reach = tr.halfWidthBase(P.s) > 30 ? 200 : 110;
       const house = g.level.houses.find((h) => !h.done && h.s - P.s > -2 && h.s - P.s < reach);
       const quest = g.world.entities.find((e) => e.alive && e.quest && e.s - P.s > 3 && e.s - P.s < 70 && laneOf(e.x, e.s) === lane);
-      if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
+      // the next arch in our lane comes first when it is nearer than the house
+      const gate = g.arches.botGate(P, lane);
+      if (gate && gate.s - P.s > -1 && gate.s - P.s < 90 && (!house || g.mode === 'three' || gate.s < house.s)) { target = gate.x; look = Math.max(6, gate.s - P.s); }
+      else if (house && g.mode !== 'three') { target = house.door.x; look = Math.max(6, -house.door.z - P.s); }
       else if (quest) { target = quest.x; look = Math.max(6, quest.s - P.s); }
       else for (const e of g.world.entities) {
         if (!e.alive || !e.pickup) continue;
@@ -347,6 +376,7 @@ class App {
         if (ds < 1.5 || ds > 32) continue;
         obs.push(o.fence ? { ds, x0: o.fence.x0 - 1.3, x1: o.fence.x1 + 1.3 } : { ds, x0: o.x - (o.r || 1) - 1.4, x1: o.x + (o.r || 1) + 1.4 });
       }
+      g.arches.botObstacles(P, obs);
       if (obs.length) {
         const lineAt = (tx, ds) => P.pos.x + (tx - P.pos.x) * Math.min(1, ds / look);
         const margin = (tx) => Math.min(...obs.map((o) => { const lx = lineAt(tx, o.ds); return lx < o.x0 ? o.x0 - lx : lx > o.x1 ? lx - o.x1 : -Math.min(lx - o.x0, o.x1 - lx); }));

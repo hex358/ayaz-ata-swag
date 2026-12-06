@@ -13,6 +13,8 @@ import { createAyazAta } from '../world/characters.js';
 import { Player } from './Player.js';
 import { CameraRig } from './CameraRig.js';
 import { Combo } from './Combo.js';
+import { Arches } from '../world/Arches.js';
+import { LevelRun, chosenStart } from './Levels.js';
 import { t, lines } from '../ui/i18n.js';
 
 const STORY_TIME = 420; // 23:53:00 -> 00:00:00
@@ -30,6 +32,7 @@ export const MODES = {
   story: { seed: 7, music: 'jingle', night0: 0.12, night1: 0.9 },
   three: { seed: 21, music: 'tau', night0: 0.35, night1: 0.55 },
   free: { seed: 33, music: 'calm', night0: 0.55, night1: 0.55 },
+  arches: { seed: 7, music: 'jingle', night0: 0.4, night1: 0.4 }, // «60 арок»: the story run as 60 levels
 };
 
 export class Game {
@@ -42,7 +45,7 @@ export class Game {
     const seed = mode === 'free' ? 33 + Math.floor(Math.random() * 9999) : this.map.id === 'shymbulak' ? cfg.seed : cfg.seed + this.map.seed * 101;
     this.storyTime = this.map.time || STORY_TIME;
     this.finishS = this.map.length;
-    this.track = new Track({ seed, finishS: mode === 'story' ? this.finishS : Infinity, terrain: this.map.terrain });
+    this.track = new Track({ seed, finishS: mode === 'story' || mode === 'arches' ? this.finishS : Infinity, terrain: this.map.terrain });
     this.level = new Level(this.track, mode, this.map);
 
     const scene = (this.scene = new THREE.Scene());
@@ -64,6 +67,8 @@ export class Game {
     this.world = new World(scene, this.track, this.level, { t, map: this.map });
     this.fx = new FX(scene);
     this.tracks = new SkiTracks(scene);
+    this.arches = new Arches(scene, this.level.archPlan, this.track, this.fx);
+    this.run = mode === 'arches' && this.arches.N ? new LevelRun(this, chosenStart()) : null;
     // charge ring: grows at the skis while the jump is being loaded
     this.chargeRing = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.78, 48),
@@ -129,6 +134,7 @@ export class Game {
     this.ui.showHUD(this.mode);
     this.ui.setGifts(0, this.level.houses.length);
     this.ui.setScore(0);
+    if (this.run) this.run.begin();
     this.audio.sfx('go');
     this.ui.toast(t('go'), 'gold');
     this._hud(0);
@@ -173,6 +179,7 @@ export class Game {
     }
 
     this.world.update(dt, P.s, P.pos);
+    this.arches.update(dt, this);
     this.camRig.update(dt, P);
     const progress = this.mode === 'story' ? clamp(P.s / this.finishS, 0, 1) : clamp(P.s / 8000, 0, 1);
     this.sky.update(dt, this.camera, progress);
@@ -215,6 +222,7 @@ export class Game {
     this.distance = Math.max(this.distance, P.s);
     this._playerEvents();
     this._collide(dt);
+    if (this.run) this.run.update(dt);
     // live trick label while airborne
     if (P.state === 'air' && P.trick) this.ui.trickLive(this.combo.liveLabel(P.trick));
     // combo chain banks
@@ -242,7 +250,7 @@ export class Game {
       if (!h.done && !h.missed && P.s > h.s + 45) { h.missed = true; if (this.mode === 'story') this._radio('radio_missed'); }
     }
     // story finish
-    if (this.mode === 'story' && P.s >= this.finishS - 20 && !this.finished) this._reachFinish();
+    if ((this.mode === 'story' || (this.run && this.run.level > this.arches.N)) && P.s >= this.finishS - 20 && !this.finished) this._reachFinish();
     this._hud(dt);
   }
 
@@ -314,6 +322,7 @@ export class Game {
           if (lost > 0) { this.ui.trickFail(); this.audio.sfx('trickFail'); }
           else this.ui.trickLive('');
           this._scatterTangerines();
+          if (this.run) this.run.miss(0.8); // «60 арок»: back to the last arch, softly
           break;
         }
       }
@@ -704,8 +713,10 @@ export class Game {
       ];
       if (!late) stats.push([t('stat_time'), fmtT(this.storyTime - (this.timeAtFinish ?? 0))]);
       if (this.items.puppy && !late) stats.push([t('stat_puppy'), '✓']);
+      if (this.arches.N) stats.push([t('stat_arches'), `${this.arches.passed}/${this.arches.N}`]);
       return { mode: 'story', score: Math.round(this.score), title: late ? t('result_late') : t('result_win'), sub: late ? t('result_late_d') : t('midnight'), stars, stats };
     }
+    if (this.run) return this.run.result();
     if (this.mode === 'three') {
       const s = this.score;
       const stars = s >= 30000 ? 3 : s >= 14000 ? 2 : s >= 5000 ? 1 : 0;
@@ -720,6 +731,7 @@ export class Game {
     this.fx.dispose();
     this.tracks.mesh.geometry.dispose(); this.tracks.mesh.material.dispose();
     this.chargeRing.geometry.dispose(); this.chargeRing.material.dispose();
+    this.arches.dispose();
     if (this.sun.shadow.map) this.sun.shadow.map.dispose();
     this.sun.dispose();
     if (this.pup) this.scene.remove(this.pup.group);
