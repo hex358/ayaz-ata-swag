@@ -10,12 +10,18 @@ export async function runQuestProof(app) {
   window.__questProof = out;
   window.__questShotAck = window.__questShotAck || 0;
   const frames = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
-  const until = async (cond, ms = 10000) => { const t0 = performance.now(); while (!cond()) { if (performance.now() - t0 > ms) return false; await frames(2); } return true; };
+  // budgets count frames (game time), not wall time: a loaded machine only makes the proof slower
+  const until = async (cond, ms = 10000) => { let n = Math.ceil(ms * 0.03); while (!cond()) { if (--n < 0) return false; await frames(2); } return true; };
   let shotN = 0;
   const shot = async (name) => {
     if (!window.__questRunner) return;
+    // the world holds still while the picture is taken
+    const was = app.state;
+    if (was === 'play') app.state = 'pause';
     window.__questShot = { name, n: ++shotN };
-    await until(() => window.__questShotAck >= shotN, 6000);
+    const t0 = performance.now();
+    while (window.__questShotAck < shotN && performance.now() - t0 < 20000) await frames(2);
+    if (app.state === 'pause' && was === 'play') app.state = 'play';
   };
 
   await until(() => app.state === 'play' && app.game && app.game.phase === 'ride', 30000);
@@ -66,7 +72,7 @@ export async function runQuestProof(app) {
         Q.teleport(it.s + 3, it.u, 6);
         await frames(30);
         if (tk.i === 0) await shot('hunt_got');
-        out.rows.push({ map: out.map, mode: out.mode, quest: `${hunt.key} #${tk.i + 1}`, kind: 'hunt', result: it.got ? 'done' : 'failed', how, secs: +((performance.now() - t0) / 1000).toFixed(1), note: it.lift ? `lift ${it.lift.toFixed(1)} m` : '' });
+        out.rows.push({ map: out.map, mode: out.mode, quest: `${hunt.key} #${tk.i + 1}`, kind: 'hunt', result: it.got ? 'done' : 'failed', how, secs: +((performance.now() - t0) / 1000).toFixed(1), note: (it.lift ? `lift ${it.lift.toFixed(1)} m` : '') + (it.got ? '' : ` rider ${P.state} at ${P.s.toFixed(0)}`) });
         continue;
       }
       const q = tk.q;
@@ -87,7 +93,7 @@ export async function runQuestProof(app) {
             if (i === 0) await shot('photo_polaroid');
           }
           await until(() => q.state === 'done' || q.state === 'failed', 3000);
-          row(q, 'teleport + F', t0);
+          row(q, 'teleport + F', t0, q.state === 'done' ? '' : `${q.n}/${q.N} shots, rider at ${P.s.toFixed(0)}`);
           break;
         }
         case 'lanterns': {
@@ -97,7 +103,7 @@ export async function runQuestProof(app) {
             await frames(5);
           }
           await until(() => q.state === 'done' || q.state === 'failed', 2000);
-          row(q, 'teleport past each', t0);
+          row(q, 'teleport past each', t0, q.state === 'done' ? '' : `${q.n}/${q.N} lit, rider at ${P.s.toFixed(0)}`);
           Q.teleport(q.items[0].s - 35, Q.laneMid(q.items[0].s), 2);
           await frames(50);
           await shot('lanterns_blaze');
@@ -119,14 +125,14 @@ export async function runQuestProof(app) {
         case 'slalom': {
           Q.teleport(q.markerS - 20, q.markerU, 11);
           ride(() => { const gt = q.gates[q.next]; return q.state === 'active' && gt ? { x: gt.x, s: gt.s } : q.state === 'active' ? ahead() : { x: q.markerX, s: q.markerS }; },
-            (o) => { if (P.speed > 13.5) { o.tuck = false; o.brake = P.speed > 15; } o.jumpHeld = false; o.jumpRelease = false; return o; });
+            (o) => { if (P.speed > 16) o.tuck = false; o.jumpHeld = false; o.jumpRelease = false; return o; });
           await until(() => q.next >= 2 || q.state === 'failed', 20000);
           await shot('slalom');
           await until(() => q.state === 'done' || q.state === 'failed', 40000);
           await frames(20);
           if (q.state === 'done') await shot('slalom_medal');
           stop();
-          row(q, 'bot rides the gates', t0, q.medal ? `${q.medal} ${q.time.toFixed(1)} s` : '');
+          row(q, 'bot rides the gates', t0, q.medal ? `${q.medal} ${q.time.toFixed(1)} s` : `missed gate ${q.missAt || '?'} at ${P.speed.toFixed(0)} m/s`);
           break;
         }
         case 'kids': {
@@ -175,7 +181,7 @@ export async function runQuestProof(app) {
           await frames(170);
           await shot('tea');
           await until(() => q.state === 'done' || q.state === 'failed', (q.limit + 15) * 1000);
-          await frames(40);
+          await frames(8);
           if (q.state === 'done') await shot('tea_done');
           stop();
           row(q, 'bot rides', t0, `${(q.limit - q.left).toFixed(0)} of ${q.limit} s`);
@@ -188,7 +194,7 @@ export async function runQuestProof(app) {
     // the arch before the finish (story) once the hunt is complete
     if (hunt && hunt.gate) {
       const t0 = performance.now(), gt = hunt.gate;
-      Q.teleport(gt.s - 36, 0, 3);
+      Q.teleport(gt.s - 36, -3.5, 3);
       await frames(60);
       await shot('gate');
       Q.teleport(gt.s - 10, 0, 18);

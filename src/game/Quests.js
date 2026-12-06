@@ -43,7 +43,7 @@ const STORY = {
       ] },
       { kind: 'photo', giver: { s: 705, u: 16 }, views: [[850, -24], [1060, 22], [1275, -20]] },
       { kind: 'lanterns', hookS: 1700, items: m.zigzag(1850, 130, 8) },
-      { kind: 'tea', giver: { s: 2910, side: -1 }, taker: { s: 3448, side: -1 } },
+      { kind: 'tea', giver: { s: 2910, side: -1 }, taker: { s: 3448, side: -1 }, chain: 'race' }, // the express arrows lead into Zhanar's race
       { kind: 'race', s0: 3512, u: m.expressU(3512, -1), side: -1, s1: 4300, cut: [3820, 3960, 1] },
       { kind: 'kids', marker: 5120, kicker: K, kidsS: 5228, kidsSide: -1, trick: 'back' },
     ];
@@ -73,7 +73,7 @@ const STORY = {
       { kind: 'kids', marker: 1085, kicker: K, kidsS: 1180, kidsSide: 1, trick: 'spin360' },
       { kind: 'lanterns', hookS: 1215, items: m.zigzag(1275, 60, 8) },
       { kind: 'tea', giver: { s: 1830, side: -1 }, taker: { s: 2420, side: -1 } },
-      { kind: 'slalom', s0: 2515, side: 1, first: 2550 },
+      { kind: 'slalom', s0: 2630, side: 1, first: 2665 },
     ];
   },
 };
@@ -485,13 +485,14 @@ class Race extends Quest {
     const m = this.m, r = this.r, d = this.d;
     if (this.state === 'active') {
       this.vRef += (P.speed - this.vRef) * Math.min(1, dt / 3);
-      let target = clamp(this.vRef * 0.93, 13, 30);
+      // a little slower than you on the open piste, quicker on her shortcut; she never drops far behind or runs away
+      let target = clamp(this.vRef * 0.88, 12, 29);
       const lead = r.s - P.s;
-      if (lead < -30) target *= 1.15; else if (lead > 45) target *= 0.85;
+      if (lead < -30) target *= 1.18; else if (lead > 30) target *= 0.82;
       const cut = d.cut;
       const inCut = cut && r.s > cut[0] && r.s < cut[1];
       if (inCut) {
-        target *= 1.2;
+        target *= 1.25;
         if (!this.cutSaid) { this.cutSaid = true; m.say('who_zhanar', t('q_race_cut_say'), 1.25, 'rival'); }
       }
       r.v += clamp(target - r.v, -6 * dt, 7 * dt);
@@ -536,11 +537,11 @@ class Slalom extends Quest {
   constructor(m, d) {
     super(m, d);
     this.icon = 'slalom';
-    const n = d.n || 8, step = d.step || 22;
+    const n = d.n || 8, step = d.step || 28;
     this.gates = [];
     let alt = -d.side;
     for (let i = 0; i < n; i++) {
-      const s = d.first + i * step, u = alt * (2.4 + (2.6 * i) / (n - 1));
+      const s = d.first + i * step, u = alt * (2.2 + (2.0 * i) / (n - 1)); // the twist: the last gates swing wider
       this.gates.push({ s, u, x: m.tr.cx(s) + u, obj: null, flash: 0 });
       alt = -alt;
     }
@@ -548,7 +549,7 @@ class Slalom extends Quest {
     this.markerS = d.s0; this.markerU = this.gates[0].u * 0.5;
     this.coachU = d.side * (m.hw(d.s0) - 3.5);
     this.sMin = d.s0 - 20; this.sMax = this.gates[n - 1].s + 20;
-    this.par = (this.gates[n - 1].s - d.s0) / 18;
+    this.par = (this.gates[n - 1].s - d.s0) / 20;
     this.medal = null; this.time = 0;
   }
   prepare() { this.m.level.reserve(this.d.s0 - 10, this.sMax - 5); }
@@ -573,7 +574,7 @@ class Slalom extends Quest {
           m.sfx('trickTick', { step: this.next });
           m.fx.sparkle(_v.set(g.x, P.pos.y + 1.4, -g.s), PAL.garlandB, 14);
           if (this.next >= this.N) this._done();
-        } else this._miss();
+        } else { this.missAt = `${this.next + 1}/${this.N} by ${(P.pos.x - g.x).toFixed(1)} m`; this._miss(); }
       }
     }
     for (const g of this.gates) if (g.obj && g.flash > 0) { g.flash = Math.max(0, g.flash - dt); g.obj.scale.set(1, 1 + Math.sin(g.flash * 14) * 0.18, 1); }
@@ -685,7 +686,8 @@ class Tea extends Quest {
     this.giverU = d.giver.side * (m.hw(gs) - 3.2);
     this.markerS = gs; this.markerU = this.giverU - d.giver.side * 4.6;
     this.takerU = d.taker.side * (m.hw(ts) - 3.2);
-    this.dropS = ts; this.dropU = this.takerU - d.taker.side * 4.4;
+    // the hand-over circle lies just uphill of him: he is in view when he gets his tea
+    this.dropS = ts - 16; this.dropU = this.takerU - d.taker.side * 4.4;
     this.limit = d.time || clamp(Math.round((ts - gs) / 14), 30, 60);
     this.left = this.limit;
     this.who = d.who || m.mapId;
@@ -703,7 +705,7 @@ class Tea extends Quest {
     if (this.state === 'idle' || this.state === 'offered') { this.addBeacon(this.giver.group, 2.55); this.addMarker(); }
     this.taker = this.npc('miner', ts, this.takerU);
     this.tag(this.taker.group, t('who_tea_short_' + this.who), 2.4);
-    this.drop = this.put(P.marker(), ts, this.dropU, 0.05, { align: true });
+    this.drop = this.put(P.marker(), this.dropS, this.dropU, 0.05, { align: true });
     this.drop.children[2].scale.set(1.3, 1, 1.3); // a taller light column: seen from far up the slope
     this.drop.visible = this.state === 'active';
     for (const c of this.chev) {
@@ -741,7 +743,7 @@ class Tea extends Quest {
       if (sec <= 10 && sec < this.lastTick && sec > 0) { this.lastTick = sec; m.sfx('countdown'); }
       const dx = P.pos.x - (m.tr.cx(this.dropS) + this.dropU), ds = P.s - this.dropS;
       if (dx * dx + ds * ds < 5.6 * 5.6) this._deliver();
-      else if (this.left <= 0 || ds > 22) this._cold();
+      else if (this.left <= 0 || ds > 30) this._cold();
     }
     if (this.expressT > 0 && (this.expressT -= dt) <= 0) m.toast(t('q_express'), 'ice');
     // the operator's express line
@@ -812,6 +814,11 @@ export class Quests {
     const plan = this.mode === 'story' && STORY[this.mapId] ? STORY[this.mapId](this) : this._genericPlan();
     this.list = plan.map((d) => new KINDS[d.kind](this, d));
     for (const q of this.list) q.prepare();
+    // the operator's express arrows end before the next quest's circle
+    for (const q of this.list) if (q.kind === 'tea') {
+      const next = this.list.filter((x) => x.errand && x !== q && x.markerS > q.dropS).reduce((a, x) => Math.min(a, x.markerS), Infinity);
+      q.chev = q.chev.filter((c) => c.s < next - 25 || q.d.chain);
+    }
     this.hunt = this.list.find((q) => q.kind === 'hunt') || null;
   }
 
@@ -870,7 +877,7 @@ export class Quests {
       lanterns: (s) => ({ pts: [s, s + 200, s + 440], len: 460, d: { kind: 'lanterns', hookS: s - 90, items: this.zigzag(s + 20, 60, 8) } }),
       race: (s) => ({ pts: [s, s + 200, s + 400, s + 600, s + 800], len: 820, d: { kind: 'race', s0: s, u: 0, side: 1, s1: s + 800, ownGate: true, cut: [s + 380, s + 480, -1] } }),
       kids: (s) => ({ pts: [s, s + 55, s + 100, s + 150], len: 170, d: { kind: 'kids', marker: s, kicker: { s: s + 55, u: 0, w: 8, L: 8, H: 2.7 }, kidsS: s + 150, kidsSide: 1, trick: ['spin360', 'back', 'spin720'][n % 3] } }),
-      slalom: (s) => ({ pts: [s, s + 60, s + 120, s + 190], len: 200, d: { kind: 'slalom', s0: s, side: 1, first: s + 36 } }),
+      slalom: (s) => ({ pts: [s, s + 60, s + 120, s + 180, s + 236], len: 250, d: { kind: 'slalom', s0: s, side: 1, first: s + 36 } }),
       tea: (s) => ({ pts: [s, s + 640], len: 900, d: { kind: 'tea', giver: { s, side: -1 }, taker: { s: s + 640, side: -1 } } }),
     };
     let cur = three ? 420 : 380;
