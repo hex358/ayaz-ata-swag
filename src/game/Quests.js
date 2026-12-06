@@ -14,6 +14,7 @@ import { Props } from './questProps.js';
 
 const _v = new THREE.Vector3();
 const _n = new THREE.Vector3();
+const _w = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`;
@@ -173,7 +174,11 @@ class Hunt extends Quest {
     this.sMin = d.hookS;
     this.sMax = Math.max(...this.items.map((i) => i.s), this.gate ? this.gate.s : 0);
   }
-  prepare() { for (const K of this.d.kickers || []) this.m.addKicker(K); }
+  prepare() {
+    for (const K of this.d.kickers || []) this.m.addKicker(K);
+    // finds at the edge get a clear approach: no random tree or rock right beside them
+    for (const it of this.items) if (it.lift < 2) this.m.level.reserve(it.s - 10, it.s + 10);
+  }
   _ensure(s) {
     for (const it of this.items) {
       const near = !it.got && s > it.s - 480 && s < it.s + 50;
@@ -248,9 +253,11 @@ class Hunt extends Quest {
       if (P.state === 'crash') continue;
       if (d < (it.lift > 2 ? 4.2 : 3.2)) {
         it.pulled = true;
+        // pull toward the rider's chest in world space (the coal sits inside its rotated mound)
         const k = Math.min(1, dt * 10);
-        if (pick === it.obj) pick.position.set(_v.x - dx * k, _v.y - dy * k, _v.z - dz * k);
-        else pick.position.set(pick.position.x - dx * k, pick.position.y - dy * k, pick.position.z - dz * k); // mound is not rotated much; good enough
+        _w.set(P.pos.x, P.pos.y + 1, P.pos.z);
+        if (pick !== it.obj) pick.parent.worldToLocal(_w);
+        pick.position.lerp(_w, k);
       }
       if (d < 1.7) this._collect(it, _v);
     }

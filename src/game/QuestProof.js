@@ -52,7 +52,7 @@ export async function runQuestProof(app) {
       const t0 = performance.now();
       if (tk.item) {
         const it = tk.item;
-        if (it === high && it.lift > 2) { Q.teleport(it.s - 30, it.u - 3.5, 3); await frames(45); await shot('hunt_high'); }
+        if (it === high && it.lift > 2 && !it.got) { Q.teleport(it.s - 30, it.u - 3.5, 3); await frames(45); await shot('hunt_high'); }
         let how = 'teleport';
         if (it.lift > 2) {
           // high finds hang over a kicker: first try to fly through it
@@ -66,7 +66,7 @@ export async function runQuestProof(app) {
         await frames(4);
         if (!it.obj) hunt._ensure(P.s);
         const y = it.y;
-        Q.proof = { step: () => { P.pos.set(tr.cx(it.s) + it.u, y - 1, -it.s); } };
+        Q.proof = { step: () => { P.invuln = 0.5; P.pos.set(tr.cx(it.s) + it.u, y - 1, -it.s); } };
         if (!it.got) await until(() => it.got, 3000);
         Q.proof = null;
         Q.teleport(it.s + 3, it.u, 6);
